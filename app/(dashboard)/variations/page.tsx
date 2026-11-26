@@ -532,9 +532,15 @@ export default function Page() {
         headerName: "Description of Works",
         field: "descriptionOfWorks",
         minWidth: 260,
+        flex: 2,
         wrapText: true,
         autoHeight: true,
-        cellStyle: { wordBreak: "break-word", lineHeight: "1.4" },
+        cellStyle: {
+          whiteSpace: "normal",
+          overflowWrap: "anywhere",
+          wordBreak: "break-word",
+          lineHeight: "1.45",
+        },
       },
       {
         headerName: "Evidence",
@@ -848,7 +854,6 @@ export default function Page() {
         suppressCellClickAction
         height="auto"
         defaultColDef={{ flex: 1, minWidth: 150 }}
-        gridOptions={{ rowHeight: 48 }}
       />
 
       <CreateVariationDialog

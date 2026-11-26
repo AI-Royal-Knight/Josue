@@ -30,7 +30,7 @@ type Props = {
 
 const COLUMNS = [
   { key: "no",           label: "No.",               width: "w-10" },
-  { key: "description",  label: "Description",       width: "min-w-[200px]" },
+  { key: "description",  label: "Description",       width: "w-[32%]" },
   { key: "labour",       label: "Labour (£)",        width: "w-24" },
   { key: "labourTarget", label: "Labour Target (£)", width: "w-28" },
   { key: "material",     label: "Material (£)",      width: "w-24" },
@@ -356,14 +356,14 @@ export default function CreateVariationDialog({
                         {i + 1}
                       </TableCell>
 
-                      {/* Description - takes up lines below when long */}
-                      <TableCell className="border-r border-white/10 px-1 py-1 align-top min-w-[200px]">
+                      {/* Description - wraps and grows vertically when long */}
+                      <TableCell className="border-r border-white/10 px-1 py-1 align-top">
                         <Textarea
                           value={line.siteInstruction}
                           onChange={(e) => updateLine(i, { siteInstruction: e.target.value })}
                           placeholder="Description of row works…"
                           rows={2}
-                          className="min-h-[44px] border-white/10 bg-transparent text-xs py-1 px-2 resize-y leading-snug break-words whitespace-pre-wrap"
+                          className="min-h-[44px] w-full min-w-0 resize-y break-words whitespace-pre-wrap border-white/10 bg-transparent px-2 py-1 text-xs leading-snug"
                         />
                       </TableCell>
 

@@ -83,8 +83,36 @@ export function formatGBP(n: number) {
   return n.toLocaleString("en-GB", { style: "currency", currency: "GBP" })
 }
 
+function formatDocText(text: string) {
+  // Word ignores CSS `word-break`/`overflow-wrap`, so a single long unbroken
+  // token (URL, pasted id, etc.) makes the table grow horizontally and pushes
+  // the Total column off the page. Insert zero-width break opportunities in
+  // long tokens before escaping so Word wraps them onto the next line instead.
+  const raw = (text || "—").replace(/\S{20,}/g, (token) =>
+    token.replace(/(.{12})/g, "$1\u200B")
+  )
+
+  // Escape for the Word/HTML document, then add <br/> for real newlines.
+  const escaped = raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+
+  return escaped.replace(/\r?\n/g, "<br/>")
+}
+
 export function buildVariationDocHtml(variation: VariationRow) {
-  const formatText = (text: string) => (text || "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br/>")
+  const rows = variation.lines.map((l, i) => `
+    <tr>
+      <td class="col-desc" style="width: 190pt; text-align: left; vertical-align: top; white-space: normal; word-wrap: break-word; overflow-wrap: break-word; padding: 4pt;">
+        ${formatDocText(l.siteInstruction || `Item ${i + 1}`)}
+      </td>
+      <td class="col-num" style="width: 68pt; text-align: right; vertical-align: top; white-space: nowrap; padding: 4pt;">${formatGBP(l.labour)}</td>
+      <td class="col-num" style="width: 68pt; text-align: right; vertical-align: top; white-space: nowrap; padding: 4pt;">${formatGBP(l.material)}</td>
+      <td class="col-qty" style="width: 36pt; text-align: right; vertical-align: top; white-space: nowrap; padding: 4pt;">${l.qty}</td>
+      <td class="col-total" style="width: 98pt; text-align: right; vertical-align: top; white-space: nowrap; padding: 4pt; font-weight: bold;">${formatGBP((l.labour + l.material) * l.qty)}</td>
+    </tr>
+  `).join("")
 
   return `<!DOCTYPE html>
 <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
@@ -114,91 +142,72 @@ export function buildVariationDocHtml(variation: VariationRow) {
       body {
         font-family: Calibri, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
         color: #111;
+        font-size: 10pt;
         margin: 0;
         padding: 0;
       }
       .container {
-        width: 520pt;
-        max-width: 520pt;
-        margin: 0 auto;
-      }
-      h1 { margin: 0 0 12px; font-size: 18pt; font-weight: bold; color: #0f172a; }
-      .meta { margin: 0 0 16px; font-size: 10pt; line-height: 1.6; color: #334155; }
-      .desc-box {
-        font-size: 10pt;
-        line-height: 1.5;
-        margin: 16px 0;
-        padding: 10px;
-        background-color: #f8fafc;
-        border: 1px solid #e2e8f0;
         width: 500pt;
-        max-width: 500pt;
-        word-break: break-word;
+      }
+      h1 { margin: 0 0 12pt; font-size: 18pt; font-weight: bold; color: #0f172a; }
+      .meta { margin: 0 0 12pt; font-size: 10pt; line-height: 1.6; color: #334155; }
+      .desc-box {
+        width: 478pt;
+        margin: 16pt 0;
+        padding: 10pt;
+        background-color: #f8fafc;
+        border: 1pt solid #e2e8f0;
+        white-space: normal;
         word-wrap: break-word;
         overflow-wrap: break-word;
-        white-space: normal;
+        line-height: 1.45;
       }
+      hr { border: none; border-top: 1pt solid #ddd; margin: 16pt 0; }
       table.var-table {
-        width: 100% !important;
-        max-width: 100% !important;
-        table-layout: fixed !important;
-        mso-table-layout-alt: fixed !important;
+        width: 500pt;
+        table-layout: fixed;
+        mso-table-layout-alt: fixed;
         border-collapse: collapse;
         font-size: 9.5pt;
-        margin-top: 16px;
+        margin-top: 16pt;
         mso-table-lspace: 0pt;
         mso-table-rspace: 0pt;
       }
       table.var-table th {
         border-bottom: 2pt solid #0f172a;
-        padding: 8px 6px;
+        padding: 4pt;
         font-size: 9pt;
         text-transform: uppercase;
-        letter-spacing: 0.5px;
+        letter-spacing: 0.5pt;
         background-color: #f1f5f9;
         font-weight: bold;
+        vertical-align: bottom;
+        white-space: normal;
       }
       table.var-table td {
-        border-bottom: 1px solid #e2e8f0;
-        padding: 8px 6px;
+        border-bottom: 1pt solid #e2e8f0;
+        padding: 4pt;
         vertical-align: top;
+        white-space: normal;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
       }
       .col-desc {
-        width: 42% !important;
-        max-width: 42% !important;
         text-align: left;
-        word-break: break-word !important;
-        word-wrap: break-word !important;
-        overflow-wrap: break-word !important;
-        white-space: normal !important;
-        vertical-align: top;
-        mso-hyphenate: auto;
+        white-space: normal;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        line-height: 1.35;
       }
-      .col-num {
-        width: 15% !important;
-        max-width: 15% !important;
-        text-align: right;
-        white-space: nowrap;
-        vertical-align: top;
-      }
-      .col-qty {
-        width: 10% !important;
-        max-width: 10% !important;
-        text-align: right;
-        white-space: nowrap;
-        vertical-align: top;
-      }
+      .col-num,
+      .col-qty,
       .col-total {
-        width: 18% !important;
-        max-width: 18% !important;
         text-align: right;
         white-space: nowrap;
-        vertical-align: top;
-        font-weight: bold;
       }
       table.var-table tfoot td {
         border-top: 2pt solid #0f172a;
-        padding: 10px 6px;
+        padding: 8pt 4pt;
         font-weight: bold;
       }
     </style>
@@ -211,56 +220,42 @@ export function buildVariationDocHtml(variation: VariationRow) {
           <div><strong>VO No:</strong> ${variation.voNo}</div>
           <div><strong>Project:</strong> ${variation.project}</div>
           <div><strong>Date:</strong> ${variation.date}</div>
-          <div><strong>Site Instruction No:</strong> ${variation.siteInstructionNo || "—"}</div>
+          <div><strong>Site Instruction No:</strong> ${formatDocText(variation.siteInstructionNo || "—").replace(/<br\/>/g, " ")}</div>
           <div><strong>Status:</strong> ${variation.approvalStatus}</div>
         </div>
-        <hr style="border: none; border-top: 1px solid #ddd; margin: 16px 0;" />
+        <hr />
         <div class="desc-box">
           <strong>Description of Works:</strong><br/>
-          <div style="word-break: break-word; overflow-wrap: break-word; word-wrap: break-word; white-space: normal; line-height: 1.5; margin-top: 4px;">
-            ${formatText(variation.descriptionOfWorks)}
-          </div>
+          ${formatDocText(variation.descriptionOfWorks)}
         </div>
-        <table class="var-table" width="100%" cellpadding="6" cellspacing="0" style="width: 100%; max-width: 100%; table-layout: fixed; mso-table-layout-alt: fixed; border-collapse: collapse;">
+        <table class="var-table" cellpadding="0" cellspacing="0">
           <colgroup>
-            <col width="42%" style="width: 42%;">
-            <col width="15%" style="width: 15%;">
-            <col width="15%" style="width: 15%;">
-            <col width="10%" style="width: 10%;">
-            <col width="18%" style="width: 18%;">
+            <col style="width: 190pt;" />
+            <col style="width: 68pt;" />
+            <col style="width: 68pt;" />
+            <col style="width: 36pt;" />
+            <col style="width: 98pt;" />
           </colgroup>
           <thead>
             <tr>
-              <th class="col-desc" width="42%" style="width: 42%; max-width: 42%; text-align: left; word-break: break-word; overflow-wrap: break-word; word-wrap: break-word; white-space: normal;">Description / Site Instruction</th>
-              <th class="col-num" width="15%" style="width: 15%; max-width: 15%; text-align: right;">Labour</th>
-              <th class="col-num" width="15%" style="width: 15%; max-width: 15%; text-align: right;">Material</th>
-              <th class="col-qty" width="10%" style="width: 10%; max-width: 10%; text-align: right;">QTY</th>
-              <th class="col-total" width="18%" style="width: 18%; max-width: 18%; text-align: right;">Total</th>
+              <th class="col-desc" style="text-align: left; white-space: normal;">Description / Site Instruction</th>
+              <th class="col-num" style="text-align: right; white-space: nowrap;">Labour</th>
+              <th class="col-num" style="text-align: right; white-space: nowrap;">Material</th>
+              <th class="col-qty" style="text-align: right; white-space: nowrap;">QTY</th>
+              <th class="col-total" style="text-align: right; white-space: nowrap;">Total</th>
             </tr>
           </thead>
           <tbody>
-            ${variation.lines.map((l, i) => `
-              <tr>
-                <td class="col-desc" width="42%" style="width: 42%; max-width: 42%; text-align: left; word-break: break-word; overflow-wrap: break-word; word-wrap: break-word; white-space: normal; vertical-align: top;">
-                  <div style="width: 100%; word-break: break-word; overflow-wrap: break-word; word-wrap: break-word; white-space: normal; line-height: 1.4;">
-                    ${formatText(l.siteInstruction || `Item ${i + 1}`)}
-                  </div>
-                </td>
-                <td class="col-num" width="15%" style="width: 15%; max-width: 15%; text-align: right; white-space: nowrap; vertical-align: top;">${formatGBP(l.labour)}</td>
-                <td class="col-num" width="15%" style="width: 15%; max-width: 15%; text-align: right; white-space: nowrap; vertical-align: top;">${formatGBP(l.material)}</td>
-                <td class="col-qty" width="10%" style="width: 10%; max-width: 10%; text-align: right; white-space: nowrap; vertical-align: top;">${l.qty}</td>
-                <td class="col-total" width="18%" style="width: 18%; max-width: 18%; text-align: right; white-space: nowrap; vertical-align: top; font-weight: bold;">${formatGBP((l.labour + l.material) * l.qty)}</td>
-              </tr>
-            `).join('')}
+            ${rows}
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="4" style="text-align: right; font-weight: bold; border-top: 2pt solid #0f172a;">Total Amount</td>
-              <td class="col-total" width="18%" style="width: 18%; max-width: 18%; text-align: right; white-space: nowrap; font-weight: bold; border-top: 2pt solid #0f172a;">${formatGBP(variation.totalAmount)}</td>
+              <td colspan="4" style="text-align: right; font-weight: bold; border-top: 2pt solid #0f172a; padding: 8pt 4pt;">Total Amount</td>
+              <td class="col-total" style="text-align: right; font-weight: bold; border-top: 2pt solid #0f172a; padding: 8pt 4pt; white-space: nowrap;">${formatGBP(variation.totalAmount)}</td>
             </tr>
           </tfoot>
         </table>
-        <p style="margin-top: 24px; font-size: 9pt; color: #64748b;">
+        <p style="margin-top: 24pt; font-size: 9pt; color: #64748b;">
           This is a generated variation order document.
         </p>
       </div>
