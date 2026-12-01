@@ -49,8 +49,16 @@ function MonthlyApplicationContent() {
     loadData()
   }, [selectedProject])
 
-  const prevClaim = applications.length > 0 ? parseFloat(applications[0].amount_claimed || "0") : 0
-  const thisMonthClaim = Number(draft?.gross_total || 0)
+  const latestApplication = applications.length > 0 ? applications[0] : null
+  const prevClaim = latestApplication ? parseFloat(latestApplication.amount_claimed || "0") : 0
+  const previousGrossTotal = latestApplication
+    ? (parseFloat(latestApplication.contract_works_total) || 0) +
+      (parseFloat(latestApplication.variations_total) || 0)
+    : 0
+  const currentGrossTotal = Number(draft?.gross_total || 0)
+  // This month's claim is only the movement since the last application, not the
+  // cumulative contract value. With no new booked work this correctly shows £0.
+  const thisMonthClaim = Math.max(currentGrossTotal - previousGrossTotal, 0)
   const retentionHold = thisMonthClaim > 0 ? thisMonthClaim * 0.025 : 0
   
   const content = useMemo(() => {

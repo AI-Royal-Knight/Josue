@@ -19,7 +19,7 @@ export async function generateApplicationExcel(data: ApplicationPdfData) {
 
   const retentionAmount = grossTotal * (retentionPerc / 100)
   const discountAmount = grossTotal * (discountPerc / 100)
-  const cumulativeNetApplication = grossTotal + retentionAmount + discountAmount
+  const cumulativeNetApplication = grossTotal - retentionAmount - discountAmount
 
   const currentCumulative = grossTotal;
   const previousCumulative = 0;
@@ -204,7 +204,7 @@ export async function generateApplicationExcel(data: ApplicationPdfData) {
   const b18 = ws.getCell("B18"); b18.value = "dd/mm/yyyy"; b18.alignment = { horizontal: 'right', vertical: 'middle', indent: 1 }; b18.font = { color: { argb: `FF${TEXT_COLOR}` }, size: 9 }
   label(ws.getCell("D18"), "Cumulative Net Application", false)
   label(ws.getCell("E18"), "—", false); ws.getCell("E18").alignment = { horizontal: 'center', vertical: 'middle' }
-  formatMoney(ws.getCell("F18"), { formula: 'F15+F16+F17', result: cumulativeNetApplication }, true)
+  formatMoney(ws.getCell("F18"), { formula: 'F15-F16-F17', result: cumulativeNetApplication }, true)
 
   // Row 19
   label(ws.getCell("A19"), "Payment Notice Date", false)

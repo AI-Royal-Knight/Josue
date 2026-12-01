@@ -474,7 +474,7 @@ export default function WhiteCardView({ projectId }: { projectId: string }) {
   }, [selectedApp])
 
   // Full table workbook export (Work Section, Work Area, Project Value, PV Total, Total Claim, % Claim)
-  const exportWorkbook = useCallback(() => {
+  const exportWorkbook = useCallback(async () => {
     if (!folders.length) {
       toast.error("No folder data to export")
       return
@@ -539,17 +539,27 @@ export default function WhiteCardView({ projectId }: { projectId: string }) {
     rowsData.push([])
     rowsData.push(["GRAND TOTAL", "", "", "", `£${grandPv.toFixed(2)}`, `£${grandPv.toFixed(2)}`, `£${grandClaim.toFixed(2)}`, `${grandPercent.toFixed(1)}%`])
 
-    const csvContent = rowsData
-      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-      .join("\n")
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = `white-card-workbook-${projectId}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    toast.success("Workbook exported successfully")
+    try {
+      const XLSX = await import("xlsx")
+      const worksheet = XLSX.utils.aoa_to_sheet(rowsData)
+      worksheet["!cols"] = [
+        { wch: 22 }, // Main Folder
+        { wch: 20 }, // Subfolder
+        { wch: 26 }, // Work Section
+        { wch: 22 }, // Work Area
+        { wch: 16 }, // Project Value
+        { wch: 16 }, // PV Total
+        { wch: 16 }, // Total Claim
+        { wch: 12 }, // % Claim
+      ]
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, "White Card")
+      XLSX.writeFile(workbook, `white-card-workbook-${projectId}.xlsx`)
+      toast.success("Workbook exported successfully")
+    } catch (err) {
+      console.error("Failed to export white card workbook", err)
+      toast.error("Failed to export white card workbook")
+    }
   }, [folders, projectId])
 
   const borderColor = colors.border ?? "rgba(255,255,255,0.12)"

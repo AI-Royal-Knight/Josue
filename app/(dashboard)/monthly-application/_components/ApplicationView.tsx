@@ -137,30 +137,26 @@ export default function ApplicationView({ projectId }: { projectId: string }) {
   const retentionAmount = grossTotal * retentionVal
   const discountAmount = grossTotal * discountVal
   
-  const cumulativeNetApplication = grossTotal + retentionAmount + discountAmount
+  const cumulativeNetApplication = grossTotal - retentionAmount - discountAmount
 
-  const { totalNetDue, totalClientPayments } = useMemo(() => {
-    let tNetDue = 0
+  const { totalClientPayments } = useMemo(() => {
     let tClientPayments = 0
 
     applications.forEach(app => {
-      const cw = parseFloat(app.contract_works_total) || 0
-      const varTotal = parseFloat(app.variations_total) || 0
-      const gross = cw + varTotal
-      const retention = gross * (parseFloat(app.retention_percentage) / 100)
-      const discount = gross * (parseFloat(app.discount_percentage) / 100)
-      const net = gross + retention + discount
-      
       const clientAmt = parseFloat(clientAmounts[app.id]) || parseFloat(app.client_certified_amount) || 0
-      
       tClientPayments += clientAmt
-      tNetDue += (net - clientAmt)
     })
 
-    return { totalNetDue: tNetDue, totalClientPayments: tClientPayments }
+    return { totalClientPayments: tClientPayments }
   }, [applications, clientAmounts])
 
-  const grossMovement = grossTotal - totalNetDue
+  const previousCumulativeGross =
+    applications.length > 0
+      ? (parseFloat(applications[0].contract_works_total) || 0) +
+        (parseFloat(applications[0].variations_total) || 0)
+      : 0
+
+  const grossMovement = grossTotal - previousCumulativeGross
   const netPaymentDue = cumulativeNetApplication - totalClientPayments
 
   const [isGenerating, setIsGenerating] = useState(false)
@@ -289,7 +285,7 @@ export default function ApplicationView({ projectId }: { projectId: string }) {
                 const gross = cw + varTotal
                 const retention = gross * (parseFloat(app.retention_percentage) / 100)
                 const discount = gross * (parseFloat(app.discount_percentage) / 100)
-                const net = gross + retention + discount
+                const net = gross - retention - discount
                 
                 const clientAmt = parseFloat(clientAmounts[app.id]) || parseFloat(app.client_certified_amount) || 0
                 const netDue = net - clientAmt
@@ -484,7 +480,7 @@ export default function ApplicationView({ projectId }: { projectId: string }) {
                 Previous Cumulative
               </div>
               <div className="px-4 py-2.5 text-right text-slate-400 h-9 flex items-center justify-end">
-                {formatCurrency(totalNetDue)}
+                {formatCurrency(previousCumulativeGross)}
               </div>
             </div>
             <div className="grid grid-cols-[2fr_1fr] items-center font-bold bg-[#111c35]/20">

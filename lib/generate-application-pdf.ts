@@ -61,7 +61,7 @@ export function generateApplicationPdf(data: ApplicationPdfData): Blob {
   const retentionAmount = grossTotal * (retentionPerc / 100)
   const discountAmount = grossTotal * (discountPerc / 100)
   
-  const cumulativeNetApplication = grossTotal + retentionAmount + discountAmount
+  const cumulativeNetApplication = grossTotal - retentionAmount - discountAmount
 
   autoTable(doc, {
     startY: 75,
