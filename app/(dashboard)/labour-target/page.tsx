@@ -342,7 +342,7 @@ export default function DynamicFolderTable() {
   const activeProject = projects.find((p) => p.id === selectedProjectId)
   const folders = activeProject?.folders || []
 
-  const [hideManagementFolder, setHideManagementFolder] = useState(false)
+  const [hideManagementFolder, setHideManagementFolder] = useState(true)
 
   // Ensure rows exist for all subfolders (using defaultRows if empty)
   const processedFolders = useMemo(() => {
