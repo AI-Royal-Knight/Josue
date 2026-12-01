@@ -24,10 +24,16 @@ import {
 import ViewQuoteDialog, { type QuotePreviewData } from "./_components/ViewQuoteDialog"
 import ReQuoteDialog, { type ReQuoteTarget } from "./_components/ReQuoteDialog"
 import CreateQuotationForm from "./_components/create-quotation-form"
-import { addOrder } from "@/lib/po-store"
 import TableStat from "@/components/common/table-stat"
 import SelectProject from "@/components/shared/select-project"
-import { getQuotations, requestRequote } from "@/lib/api/quotations"
+import {
+  approveQuotation,
+  createQuotationPO,
+  getQuotations,
+  patchQuotation,
+  remindQuotation,
+  requestRequote,
+} from "@/lib/api/quotations"
 import { getMediaUrl } from "@/lib/api/client"
 import { toast } from "sonner"
 import { useRoleStore } from "@/lib/role-store"
@@ -68,6 +74,7 @@ export default function Page() {
   const [viewQuote, setViewQuote] = useState<QuotePreviewData | null>(null)
   const [reQuoteTarget, setReQuoteTarget] = useState<ReQuoteTarget | null>(null)
   const [newQuoteOpen, setNewQuoteOpen] = useState(false)
+  const [remindingId, setRemindingId] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
 
   const role = useRoleStore((s) => s.role)
@@ -139,58 +146,47 @@ export default function Page() {
     }
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!pending) return
-    const today = new Date().toISOString().slice(0, 10)
-
-    if (pending.type === "approve") {
-      setRows((prev) =>
-        prev.map((r) =>
-          r.no === pending.row.no
-            ? {
-              ...r,
-              approveQuotesStatus: "Approved",
-              dateOfQuoteApproved: today,
-            }
-            : r
-        )
-      )
-    } else if (pending.type === "reject") {
-      setRows((prev) =>
-        prev.map((r) =>
-          r.no === pending.row.no
-            ? { ...r, approveQuotesStatus: "Rejected" }
-            : r
-        )
-      )
-    } else if (pending.type === "createPO") {
-      setRows((prev) =>
-        prev.map((r) =>
-          r.no === pending.row.no
-            ? { ...r, poCreated: true, datePoWasCreated: today }
-            : r
-        )
-      )
-      // Push into shared PO store so Purchase Order List picks it up
-      addOrder({
-        no: String(pending.row.no),
-        quotationRef: pending.row.quotesRef,
-        project: pending.row.project,
-        mainFolder: pending.row.mainFolder,
-        subFolder: pending.row.subFolder,
-        variationRef: pending.row.variationRef,
-        supplierName: pending.row.supplierName,
-        supplierEmail: pending.row.supplierEmailAddress,
-        dateOfQuoteApproved: pending.row.dateOfQuoteApproved,
-        quoteTotal: pending.row.quoteTotal,
-        datePOCreated: today,
-        procurementComments: pending.row.procurementComments,
-        approvalQuotation: "Approved",
-        approvalRelatedRequests: pending.row.quoteApprovalReasons,
-      })
+    const row = pending.row
+    if (!row.id) {
+      toast.error("This quotation has no server id. Please refresh and try again.")
+      setPending(null)
+      return
     }
 
-    setPending(null)
+    try {
+      if (pending.type === "approve") {
+        await approveQuotation(String(row.id))
+        toast.success("Quotation approved and Purchase Order created.")
+      } else if (pending.type === "reject") {
+        await patchQuotation(String(row.id), { status: "Rejected" })
+        toast.success("Quotation rejected.")
+      } else if (pending.type === "createPO") {
+        await createQuotationPO(String(row.id))
+        toast.success("Purchase Order created and emailed to the supplier.")
+      }
+      await fetchQuotations(selectedProject)
+    } catch (err: unknown) {
+      console.error(err)
+      toast.error(err instanceof Error ? err.message : "Failed to update quotation.")
+    } finally {
+      setPending(null)
+    }
+  }
+
+  const handleSendReminder = async (row: QuotationRow) => {
+    if (!row.id) return
+    setRemindingId(String(row.id))
+    try {
+      await remindQuotation(String(row.id))
+      toast.success(`Reminder sent to ${row.supplierName || "the supplier"}.`)
+    } catch (err: unknown) {
+      console.error(err)
+      toast.error(err instanceof Error ? err.message : "Failed to send reminder.")
+    } finally {
+      setRemindingId(null)
+    }
   }
 
   const columns: ColDef<QuotationRow>[] = [
@@ -356,15 +352,26 @@ export default function Page() {
       headerName: "Send Reminder",
       sortable: false,
       filter: false,
-      cellRenderer: () => (
-        <Button
-          variant="outline"
-          className="h-7 rounded-none border-white/10 bg-transparent px-2 text-xs text-slate-200 hover:bg-white/5"
-        >
-          <BellRing className="size-3.5" />
-          Reminder
-        </Button>
-      ),
+      cellRenderer: (params: { data?: QuotationRow }) => {
+        const row = params.data
+        if (!row) return null
+        const isSending = remindingId === String(row.id)
+        return (
+          <Button
+            variant="outline"
+            disabled={isSending || !row.id}
+            onClick={() => handleSendReminder(row)}
+            className="h-7 rounded-none border-white/10 bg-transparent px-2 text-xs text-slate-200 hover:bg-white/5"
+          >
+            {isSending ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <BellRing className="size-3.5" />
+            )}
+            Reminder
+          </Button>
+        )
+      },
     },
     {
       headerName: "Procurement Comments",
@@ -403,7 +410,7 @@ export default function Page() {
     ? {
       approve: {
         title: "Approve this quote?",
-        description: `Approving "${pending.row.quotesRef}" will mark it as approved and allow a PO to be created.`,
+        description: `Approving "${pending.row.quotesRef}" will approve the quotation, create the Purchase Order and email it to the supplier.`,
         confirm: "Approve",
         confirmClass: "",
       },

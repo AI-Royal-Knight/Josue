@@ -139,6 +139,18 @@ export const approveQuotation = async (id: string): Promise<Quotation> => {
   })
 }
 
+export const createQuotationPO = async (id: string): Promise<Quotation> => {
+  return apiRequest<Quotation>(`/procurement/quotations/${id}/create_po/`, {
+    method: "POST",
+  })
+}
+
+export const remindQuotation = async (id: string): Promise<{ detail: string }> => {
+  return apiRequest<{ detail: string }>(`/procurement/quotations/${id}/remind/`, {
+    method: "POST",
+  })
+}
+
 export const toggleQuotationSignature = async (
   id: string,
   approve: boolean
