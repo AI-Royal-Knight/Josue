@@ -28,7 +28,9 @@ export function generateVariationPdf(variation: VariationRow): Blob {
   const doc = new jsPDF({ unit: "pt", format: "a4" })
   const margin = 36
   const pageWidth = doc.internal.pageSize.getWidth()
+  const pageHeight = doc.internal.pageSize.getHeight()
   const contentWidth = pageWidth - margin * 2
+  const bottomMargin = 42
 
   // ── Header ──────────────────────────────────────────────────────────────
   doc.setFont("helvetica", "bold")
@@ -56,6 +58,11 @@ export function generateVariationPdf(variation: VariationRow): Blob {
 
   // ── Description of Works ────────────────────────────────────────────────
   y += 6
+  if (y > pageHeight - bottomMargin - 24) {
+    doc.addPage()
+    y = margin + 14
+  }
+
   doc.setFont("helvetica", "bold")
   doc.setFontSize(10)
   doc.setTextColor(15, 23, 42)
@@ -65,12 +72,28 @@ export function generateVariationPdf(variation: VariationRow): Blob {
   doc.setFont("helvetica", "normal")
   doc.setFontSize(9.5)
   doc.setTextColor(30, 41, 59)
+
   const descriptionLines = doc.splitTextToSize(
     softWrapText(variation.descriptionOfWorks || "—"),
     contentWidth
   )
-  doc.text(descriptionLines, margin, y)
-  y += Math.max(descriptionLines.length, 1) * 12 + 14
+
+  for (const line of descriptionLines) {
+    if (y > pageHeight - bottomMargin) {
+      doc.addPage()
+      y = margin + 14
+    }
+    doc.text(line, margin, y)
+    y += 12
+  }
+
+  y += 14
+
+  // Leave enough room for the table header before starting autoTable.
+  if (y > pageHeight - bottomMargin - 60) {
+    doc.addPage()
+    y = margin + 14
+  }
 
   // ── Line items ──────────────────────────────────────────────────────────
   const body = (variation.lines || []).map((line, index) => [

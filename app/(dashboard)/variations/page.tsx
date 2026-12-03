@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useMemo, useCallback, useEffect } from "react"
-import type { ColDef } from "ag-grid-community"
+import { useState, useMemo, useCallback, useEffect, useRef, useLayoutEffect } from "react"
+import type { ColDef, ICellRendererParams } from "ag-grid-community"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
@@ -157,6 +157,80 @@ function ApprovalToggleCell({
       </div>
       {date && (
         <span className="text-[10px] text-slate-500 leading-none">{date}</span>
+      )}
+    </div>
+  )
+}
+
+const DESCRIPTION_LINE_STEP = 5
+
+/**
+ * Collapsed description cell with step-by-step "Load more".
+ *
+ * Long variation descriptions previously expanded the row to its full height
+ * immediately. We clamp to five lines and let the user reveal another five
+ * lines at a time. The row height is recalculated through AG Grid after each
+ * change so the text can never overflow or force horizontal scrolling.
+ */
+function ExpandableDescriptionCell(
+  params: ICellRendererParams<VariationRow, string>
+) {
+  const text = params.value || "—"
+  const [visibleLines, setVisibleLines] = useState(DESCRIPTION_LINE_STEP)
+  const [isOverflowing, setIsOverflowing] = useState(false)
+  const textRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const el = textRef.current
+    if (!el) return
+    setIsOverflowing(el.scrollHeight > el.clientHeight + 1)
+  }, [text, visibleLines])
+
+  const applyLines = (lines: number) => {
+    setVisibleLines(lines)
+    requestAnimationFrame(() => params.api?.resetRowHeights())
+  }
+
+  return (
+    <div className="py-1">
+      <div
+        ref={textRef}
+        title={text}
+        style={{
+          display: "-webkit-box",
+          WebkitLineClamp: visibleLines,
+          WebkitBoxOrient: "vertical",
+          overflow: "hidden",
+          whiteSpace: "pre-wrap",
+          overflowWrap: "anywhere",
+          wordBreak: "break-word",
+          lineHeight: 1.45,
+        }}
+      >
+        {text}
+      </div>
+
+      {(isOverflowing || visibleLines > DESCRIPTION_LINE_STEP) && (
+        <div className="mt-1 flex items-center gap-3">
+          {isOverflowing && (
+            <button
+              type="button"
+              onClick={() => applyLines(visibleLines + DESCRIPTION_LINE_STEP)}
+              className="text-[11px] font-semibold text-blue-400 hover:text-blue-300"
+            >
+              Load more
+            </button>
+          )}
+          {visibleLines > DESCRIPTION_LINE_STEP && (
+            <button
+              type="button"
+              onClick={() => applyLines(DESCRIPTION_LINE_STEP)}
+              className="text-[11px] text-slate-400 hover:text-slate-200"
+            >
+              Show less
+            </button>
+          )}
+        </div>
       )}
     </div>
   )
@@ -535,6 +609,7 @@ export default function Page() {
         flex: 2,
         wrapText: true,
         autoHeight: true,
+        cellRenderer: ExpandableDescriptionCell,
         cellStyle: {
           whiteSpace: "normal",
           overflowWrap: "anywhere",
