@@ -7,7 +7,8 @@ import { File, Eye, Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { getVariations, VariationApi } from "@/lib/api/variations"
 import { VariationRow } from "@/app/(dashboard)/variations/types"
-import { formatGBP, buildVariationDocHtml } from "@/app/(dashboard)/variations/utils"
+import { formatGBP } from "@/app/(dashboard)/variations/utils"
+import { generateVariationPdf } from "@/lib/generate-variation-pdf"
 import ViewVariationDialog from "@/app/(dashboard)/variations/_components/ViewVariationDialog"
 
 type VariationSummaryRow = {
@@ -153,12 +154,11 @@ export default function VariationSummaryView({ projectId }: { projectId: string 
   }, [fetchVariations])
 
   const downloadDoc = useCallback((variation: VariationRow) => {
-    const html = buildVariationDocHtml(variation)
-    const blob = new Blob([html], { type: "application/msword" })
+    const blob = generateVariationPdf(variation)
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement("a")
     anchor.href = url
-    anchor.download = `${variation.voNo || "variation"}.doc`
+    anchor.download = `${variation.voNo || "variation"}.pdf`
     anchor.click()
     URL.revokeObjectURL(url)
   }, [])
@@ -342,7 +342,7 @@ export default function VariationSummaryView({ projectId }: { projectId: string 
                 onClick={() => downloadDoc(params.data.rawVariation)}
               >
                 <Download size={13} />
-                Doc
+                PDF
               </Button>
             </div>
           )

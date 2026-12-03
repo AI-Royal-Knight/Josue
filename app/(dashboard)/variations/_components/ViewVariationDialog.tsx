@@ -149,7 +149,7 @@ export default function ViewVariationDialog({
 
             <div className="mt-8 flex justify-end">
               <Button variant="secondary" onClick={() => onDownload(variation)}>
-                Download Document
+                Download PDF
               </Button>
             </div>
           </div>

@@ -25,7 +25,8 @@ import {
 } from "@/components/ui/alert-dialog"
 
 import { VariationRow, VariationFormData } from "./types"
-import { formatGBP, buildVariationDocHtml } from "./utils"
+import { formatGBP } from "./utils"
+import { generateVariationPdf } from "@/lib/generate-variation-pdf"
 import CreateVariationDialog from "./_components/CreateVariationDialog"
 import AssignUsersDialog from "./_components/AssignUsersDialog"
 import ApprovalDialog from "./_components/ApprovalDialog"
@@ -420,12 +421,11 @@ export default function Page() {
   }, [])
 
   const downloadVariationDoc = useCallback((row: VariationRow) => {
-    const html = buildVariationDocHtml(row)
-    const blob = new Blob([html], { type: "application/msword" })
+    const blob = generateVariationPdf(row)
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement("a")
     anchor.href = url
-    anchor.download = `${row.voNo}.doc`
+    anchor.download = `${row.voNo || "variation"}.pdf`
     anchor.click()
     URL.revokeObjectURL(url)
   }, [])
