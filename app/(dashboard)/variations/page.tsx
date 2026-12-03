@@ -178,15 +178,17 @@ function ExpandableDescriptionCell(
   const text = params.value || "—"
   const [visibleLines, setVisibleLines] = useState(DESCRIPTION_LINE_STEP)
   const [isOverflowing, setIsOverflowing] = useState(false)
+  const [isFull, setIsFull] = useState(false)
   const textRef = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const el = textRef.current
     if (!el) return
     setIsOverflowing(el.scrollHeight > el.clientHeight + 1)
-  }, [text, visibleLines])
+  }, [text, visibleLines, isFull])
 
-  const applyLines = (lines: number) => {
+  const applyLines = (lines: number, full = false) => {
+    setIsFull(full)
     setVisibleLines(lines)
     requestAnimationFrame(() => params.api?.resetRowHeights())
   }
@@ -197,10 +199,10 @@ function ExpandableDescriptionCell(
         ref={textRef}
         title={text}
         style={{
-          display: "-webkit-box",
-          WebkitLineClamp: visibleLines,
-          WebkitBoxOrient: "vertical",
-          overflow: "hidden",
+          display: isFull ? "block" : "-webkit-box",
+          WebkitLineClamp: isFull ? undefined : visibleLines,
+          WebkitBoxOrient: isFull ? undefined : "vertical",
+          overflow: isFull ? "visible" : "hidden",
           whiteSpace: "pre-wrap",
           overflowWrap: "anywhere",
           wordBreak: "break-word",
@@ -210,9 +212,9 @@ function ExpandableDescriptionCell(
         {text}
       </div>
 
-      {(isOverflowing || visibleLines > DESCRIPTION_LINE_STEP) && (
+      {(isOverflowing || visibleLines > DESCRIPTION_LINE_STEP || isFull) && (
         <div className="mt-1 flex items-center gap-3">
-          {isOverflowing && (
+          {isOverflowing && !isFull && (
             <button
               type="button"
               onClick={() => applyLines(visibleLines + DESCRIPTION_LINE_STEP)}
@@ -221,7 +223,16 @@ function ExpandableDescriptionCell(
               Load more
             </button>
           )}
-          {visibleLines > DESCRIPTION_LINE_STEP && (
+          {isOverflowing && !isFull && (
+            <button
+              type="button"
+              onClick={() => applyLines(Number.MAX_SAFE_INTEGER, true)}
+              className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300"
+            >
+              Show full
+            </button>
+          )}
+          {(visibleLines > DESCRIPTION_LINE_STEP || isFull) && (
             <button
               type="button"
               onClick={() => applyLines(DESCRIPTION_LINE_STEP)}
