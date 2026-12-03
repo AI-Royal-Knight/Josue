@@ -110,7 +110,7 @@ export function generateVariationPdf(variation: VariationRow): Blob {
 
   autoTable(doc, {
     startY: y,
-    head: [["Description / Site Instruction", "Labour", "Material", "QTY", "Total"]],
+    head: [["Site Instruction", "Labour", "Material", "QTY", "Total"]],
     body,
     foot: [
       [
