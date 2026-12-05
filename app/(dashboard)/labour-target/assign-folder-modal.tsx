@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import {
   Dialog,
   DialogContent,
@@ -46,12 +46,19 @@ export function AssignFolderModal({
   const [visibilityTargetUser, setVisibilityTargetUser] = useState<LocalEmployee | null>(null)
   const [tempHideTarget, setTempHideTarget] = useState<boolean>(false)
 
+  // Keep the latest assignments available without re-running the fetch/reset
+  // effect when the parent re-renders. The parent creates new array references
+  // for folder-level assignments, which previously reset local selections.
+  const assignmentsRef = useRef(assignments)
+  assignmentsRef.current = assignments
+
   useEffect(() => {
     if (open) {
       const fetchUsers = async () => {
         setLoading(true)
         setError(null)
         try {
+          const currentAssignments = assignmentsRef.current || []
           // Strictly fetch employees (app users) only — management roles are strictly excluded (Requirements 2 & 3)
           let allEmployees: ProjectUser[] = []
           try {
@@ -75,7 +82,7 @@ export function AssignFolderModal({
 
           // Pre-check employees who are already assigned
           const mapped = allEmployees.map((u) => {
-            const assignment = assignments.find((a) => a.user?.id === u.id)
+            const assignment = currentAssignments.find((a) => a.user?.id === u.id)
             return {
               ...u,
               checked: !!assignment,
@@ -94,7 +101,10 @@ export function AssignFolderModal({
       setSearchTerm("")
       setVisibilityTargetUser(null)
     }
-  }, [open, projectId, assignments])
+    // Deliberately not depending on `assignments`: its reference changes on
+    // parent renders and would reset the user's in-progress selections.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, projectId])
 
   const filteredUsers = localUsers.filter(
     (user) =>
