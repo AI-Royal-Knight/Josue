@@ -37,6 +37,8 @@ export type VariationRow = {
   clientEmail?: string
 
   // Role Signatures
+  sigSupervisor?: boolean
+  sigSupervisorDate?: string | null
   sigManager?: boolean
   sigManagerDate?: string | null
   sigCommercialDepartment?: boolean

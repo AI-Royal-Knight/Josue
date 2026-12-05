@@ -87,6 +87,8 @@ function apiToRow(v: VariationApi): VariationRow {
     attentionOf: v.attention_of || "",
     
     // Signatures
+    sigSupervisor: v.supervisor_approved || false,
+    sigSupervisorDate: v.supervisor_approved_date || null,
     sigManager: v.manager_approved || false,
     sigManagerDate: v.manager_approved_date || null,
     sigCommercialDepartment: v.commercial_department_approved || false,
@@ -105,6 +107,7 @@ function apiToRow(v: VariationApi): VariationRow {
 // ── Toggle Cell ────────────────────────────────────────────────────────────
 
 type ApprovalField =
+  | "sigSupervisor"
   | "sigManager"
   | "sigCommercialDepartment"
   | "sigContractsManager"
@@ -287,6 +290,7 @@ export default function Page() {
   const role = activeRole || storeRole || user?.role || ""
   
   const isContractsManager = role === "contracts_manager"
+  const isSupervisor = role === "supervisor"
   const isManager = role === "managers" || role === "manager"
   const isProjectDirector = role === "project_director"
   const isManagingDirector = role === "managing_director"
@@ -717,6 +721,27 @@ export default function Page() {
     
     // -- Signature Columns --
     base.push(
+      {
+        headerName: "Supervisor",
+        colId: "sig_supervisor",
+        minWidth: 150,
+        hide: !isRoleConfigured("supervisor"),
+        cellRenderer: (params: { data?: VariationRow }) => {
+          const row = params.data
+          if (!row) return null
+          if (!isRoleRequired("supervisor", row)) return <span className="text-[11px] italic text-slate-500">N/A</span>
+          return (
+            <ApprovalToggleCell
+              row={row}
+              field="sigSupervisor"
+              dateField="sigSupervisorDate"
+              canToggle={isSupervisor}
+              isDisabled={false}
+              onRequest={(field, next) => requestSignatureToggle(row, field, next, "Supervisor")}
+            />
+          )
+        },
+      },
       {
         headerName: "Manager",
         colId: "sig_manager",
