@@ -87,6 +87,8 @@ function apiToRow(v: VariationApi): VariationRow {
     attentionOf: v.attention_of || "",
     
     // Signatures
+    sigManager: v.manager_approved || false,
+    sigManagerDate: v.manager_approved_date || null,
     sigCommercialDepartment: v.commercial_department_approved || false,
     sigCommercialDepartmentDate: v.commercial_department_approved_date || null,
     sigContractsManager: v.contracts_manager_approved || false,
@@ -103,6 +105,7 @@ function apiToRow(v: VariationApi): VariationRow {
 // ── Toggle Cell ────────────────────────────────────────────────────────────
 
 type ApprovalField =
+  | "sigManager"
   | "sigCommercialDepartment"
   | "sigContractsManager"
   | "sigProjectDirector"
@@ -284,6 +287,7 @@ export default function Page() {
   const role = activeRole || storeRole || user?.role || ""
   
   const isContractsManager = role === "contracts_manager"
+  const isManager = role === "managers" || role === "manager"
   const isProjectDirector = role === "project_director"
   const isManagingDirector = role === "managing_director"
   const isCommercial = role === "commercial_department"
@@ -713,6 +717,27 @@ export default function Page() {
     
     // -- Signature Columns --
     base.push(
+      {
+        headerName: "Manager",
+        colId: "sig_manager",
+        minWidth: 150,
+        hide: !isRoleConfigured("manager"),
+        cellRenderer: (params: { data?: VariationRow }) => {
+          const row = params.data
+          if (!row) return null
+          if (!isRoleRequired("manager", row)) return <span className="text-[11px] italic text-slate-500">N/A</span>
+          return (
+            <ApprovalToggleCell
+              row={row}
+              field="sigManager"
+              dateField="sigManagerDate"
+              canToggle={isManager}
+              isDisabled={false}
+              onRequest={(field, next) => requestSignatureToggle(row, field, next, "Manager")}
+            />
+          )
+        },
+      },
       {
         headerName: "Commercial Manager",
         colId: "sig_commercial",
