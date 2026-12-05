@@ -104,7 +104,7 @@ export function AssignFolderModal({
     // Deliberately not depending on `assignments`: its reference changes on
     // parent renders and would reset the user's in-progress selections.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, projectId])
+  }, [open, projectId, targetName])
 
   const filteredUsers = localUsers.filter(
     (user) =>
