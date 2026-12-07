@@ -336,14 +336,14 @@ function FolderGrid({
 export default function DynamicFolderTable() {
   const { projectId } = useParams<{ projectId: string }>()
   const storageKey = "tresta:labour-target"
-  const lockKey = `${storageKey}:locked`
+  const lockKey = `${storageKey}:${projectId}:locked`
   
   const { user } = useAuthStore()
   const isProjectAdmin = user?.role === "project_admin"
 
   const [folders, setFolders] = useState<FolderType[]>([])
   const [loading, setLoading] = useState(true)
-  const [hideManagementFolder, setHideManagementFolder] = useState(false)
+  const [hideManagementFolder, setHideManagementFolder] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
 
   const visibleFolders = useMemo(() => {

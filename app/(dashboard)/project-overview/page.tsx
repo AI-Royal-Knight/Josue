@@ -17,21 +17,21 @@ import { getMyProjects, getProjectFinancialBreakdown, type FinancialBreakdownRow
 import type { ProjectItem } from "@/constants/projects"
 
 
-function gbp(value: number): string {
-  return value.toLocaleString("en-GB", { style: "currency", currency: "GBP" })
+function gbp(value: number, currency = "GBP"): string {
+  return value.toLocaleString("en-GB", { style: "currency", currency })
 }
 
-function GreenCell({ value }: { value: number }) {
-  return <span className="text-green-400">{gbp(value)}</span>
+function GreenCell({ value, currency }: { value: number; currency?: string }) {
+  return <span className="text-green-400">{gbp(value, currency)}</span>
 }
-function RedCell({ value }: { value: number }) {
-  return <span className="text-red-500">{gbp(value)}</span>
+function RedCell({ value, currency }: { value: number; currency?: string }) {
+  return <span className="text-red-500">{gbp(value, currency)}</span>
 }
-function OrangeCell({ value }: { value: number }) {
-  return <span className="text-orange-400">{gbp(value)}</span>
+function OrangeCell({ value, currency }: { value: number; currency?: string }) {
+  return <span className="text-orange-400">{gbp(value, currency)}</span>
 }
-function DefaultCell({ value }: { value: number }) {
-  return <span>{gbp(value)}</span>
+function DefaultCell({ value, currency }: { value: number; currency?: string }) {
+  return <span>{gbp(value, currency)}</span>
 }
 
 const columns: ColDef<FinancialBreakdownRow>[] = [
@@ -57,7 +57,7 @@ const columns: ColDef<FinancialBreakdownRow>[] = [
     field: "projectValue",
     headerClass: "text-green-500",
     minWidth: 170,
-    cellRenderer: (params: { value: number }) => <GreenCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <GreenCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Total Spent",
@@ -76,110 +76,110 @@ const columns: ColDef<FinancialBreakdownRow>[] = [
         data.proformaNR
       )
     },
-    cellRenderer: (params: { value: number }) => <GreenCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <GreenCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Labour Target",
     field: "labourTarget",
     headerClass: "text-green-400",
     minWidth: 150,
-    cellRenderer: (params: { value: number }) => <GreenCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <GreenCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Overspend",
     field: "overspend",
     headerClass: "text-red-500",
     minWidth: 140,
-    cellRenderer: (params: { value: number }) => <RedCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <RedCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Unclaimed",
     field: "unclaimed",
     headerClass: "text-green-400",
     minWidth: 140,
-    cellRenderer: (params: { value: number }) => <GreenCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <GreenCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Money on Hold",
     field: "moneyOnHold",
     headerClass: "text-red-500",
     minWidth: 150,
-    cellRenderer: (params: { value: number }) => <RedCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <RedCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "PO Called Off",
     field: "poCalledOff",
     headerClass: "text-green-500",
     minWidth: 150,
-    cellRenderer: (params: { value: number }) => <GreenCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <GreenCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Loading & Clearing",
     field: "loadingAndClearing",
     headerClass: "text-green-500",
     minWidth: 170,
-    cellRenderer: (params: { value: number }) => <GreenCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <GreenCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Management Prelims",
     field: "managementPrelims",
     headerClass: "text-green-500",
     minWidth: 180,
-    cellRenderer: (params: { value: number }) => <GreenCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <GreenCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Plant Hire",
     field: "plantHire",
     headerClass: "text-green-500",
     minWidth: 140,
-    cellRenderer: (params: { value: number }) => <GreenCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <GreenCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Proforma NR",
     field: "proformaNR",
     headerClass: "text-red-500",
     minWidth: 150,
-    cellRenderer: (params: { value: number }) => <RedCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <RedCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Variation Value",
     field: "variationValue",
     headerClass: "text-orange-400",
     minWidth: 160,
-    cellRenderer: (params: { value: number }) => <OrangeCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <OrangeCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Variation Labour Value",
     field: "variationLabourValue",
     headerClass: "text-orange-400",
     minWidth: 190,
-    cellRenderer: (params: { value: number }) => <OrangeCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <OrangeCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Variation Labour Target",
     field: "variationLabourTarget",
     headerClass: "text-orange-400",
     minWidth: 200,
-    cellRenderer: (params: { value: number }) => <OrangeCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <OrangeCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Variation PO Called Off",
     field: "variationPoCalledOff",
     headerClass: "text-orange-400",
     minWidth: 200,
-    cellRenderer: (params: { value: number }) => <OrangeCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <OrangeCell value={params.value} currency={params.data?.currency} />,
   },
   {
     headerName: "Variation Claimed",
     field: "variationClaimed",
     headerClass: "text-orange-400",
     minWidth: 170,
-    cellRenderer: (params: { value: number }) => <OrangeCell value={params.value} />,
+    cellRenderer: (params: { value: number; data?: FinancialBreakdownRow }) => <OrangeCell value={params.value} currency={params.data?.currency} />,
   },
 ]
 
-function fmt(value: number | string | undefined): string {
-  if (value === undefined || value === null) return "£0"
+function fmt(value: number | string | undefined, currency = "GBP"): string {
+  if (value === undefined || value === null) return gbp(0, currency)
   let num: number;
   if (typeof value === "string") {
     const cleaned = value.replace(/[^0-9.-]+/g, "");
@@ -187,8 +187,8 @@ function fmt(value: number | string | undefined): string {
   } else {
     num = value as number;
   }
-  if (isNaN(num)) return "£0"
-  return num.toLocaleString("en-GB", { style: "currency", currency: "GBP" })
+  if (isNaN(num)) return gbp(0, currency)
+  return num.toLocaleString("en-GB", { style: "currency", currency })
 }
 
 export default function Page() {
@@ -265,7 +265,7 @@ export default function Page() {
                 row.loadingAndClearing +
                 row.plantHire +
                 row.proformaNR
-              return csvEscape(`£${total.toLocaleString("en-GB")}`)
+              return csvEscape(gbp(total, selectedProject?.currency))
             }
             return csvEscape((row as unknown as Record<string, unknown>)[String(c.field)])
           })
@@ -281,7 +281,7 @@ export default function Page() {
     anchor.download = `financial-breakdown-${new Date().toISOString().slice(0, 10)}.csv`
     anchor.click()
     URL.revokeObjectURL(url)
-  }, [])
+  }, [selectedProject?.currency])
 
   return (
     <div className="w-full p-6">
@@ -326,35 +326,35 @@ export default function Page() {
       <div className="flex w-full flex-col gap-6 md:flex-row md:items-start md:justify-start">
         <TableStat
           summaryRows={[
-            { label: "Project Value", value: selectedProject ? fmt(selectedProject.projectValue) : "—" },
-            { label: "Material Estimate", value: selectedProject ? fmt(selectedProject.materialEstimate) : "—" },
-            { label: "Labour Estimate", value: selectedProject ? fmt(selectedProject.labourEstimate) : "—" },
-            { label: "Prelims Estimate", value: selectedProject ? fmt(selectedProject.prelimsEstimate) : "—" },
-            { label: "Estimate Profit", value: selectedProject ? fmt(selectedProject.estimateProfit) : "—" },
-            { label: "Total Project Value", value: fmt(breakdownData.reduce((acc, r) => acc + r.projectValue, 0)) },
+            { label: "Project Value", value: selectedProject ? fmt(selectedProject.projectValue, selectedProject.currency) : "—" },
+            { label: "Material Estimate", value: selectedProject ? fmt(selectedProject.materialEstimate, selectedProject.currency) : "—" },
+            { label: "Labour Estimate", value: selectedProject ? fmt(selectedProject.labourEstimate, selectedProject.currency) : "—" },
+            { label: "Prelims Estimate", value: selectedProject ? fmt(selectedProject.prelimsEstimate, selectedProject.currency) : "—" },
+            { label: "Estimate Profit", value: selectedProject ? fmt(selectedProject.estimateProfit, selectedProject.currency) : "—" },
+            { label: "Total Project Value", value: fmt(breakdownData.reduce((acc, r) => acc + r.projectValue, 0), selectedProject?.currency) },
             {
               label: "Total Spend", value: fmt(breakdownData.reduce((acc, r) => {
                 const rowSpend = r.labourTarget + r.overspend + r.poCalledOff + r.managementPrelims + r.loadingAndClearing + r.plantHire + r.proformaNR;
                 return acc + rowSpend;
-              }, 0))
+              }, 0), selectedProject?.currency)
             },
           ]}
         />
         <TableStat
           summaryRows={[
-            { label: "Total PO Raised", value: fmt(totalPoRaised) },
-            { label: "Proforma NR", value: selectedProject ? fmt(selectedProject.proformaNr) : "—", valueColor: "red" },
-            { label: "Total Unclaimed", value: selectedProject ? fmt(selectedProject.totalUnclaimed) : "—", valueColor: "green" },
-            { label: "Total Overspend", value: selectedProject ? fmt(selectedProject.totalOverspend) : "—", valueColor: "red" },
+            { label: "Total PO Raised", value: fmt(totalPoRaised, selectedProject?.currency) },
+            { label: "Proforma NR", value: selectedProject ? fmt(selectedProject.proformaNr, selectedProject.currency) : "—", valueColor: "red" },
+            { label: "Total Unclaimed", value: selectedProject ? fmt(selectedProject.totalUnclaimed, selectedProject.currency) : "—", valueColor: "green" },
+            { label: "Total Overspend", value: selectedProject ? fmt(selectedProject.totalOverspend, selectedProject.currency) : "—", valueColor: "red" },
           ]}
         />
         <TableStat
           summaryRows={[
-            { label: "Variations Value", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationValue, 0)) },
-            { label: "Variation Labour value", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationLabourValue, 0)) },
-            { label: "Variation Labour target", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationLabourTarget, 0)) },
-            { label: "Variations Total PO", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationPoCalledOff, 0)) },
-            { label: "Variations Claimed", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationClaimed, 0)), valueColor: "red" },
+            { label: "Variations Value", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationValue, 0), selectedProject?.currency) },
+            { label: "Variation Labour value", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationLabourValue, 0), selectedProject?.currency) },
+            { label: "Variation Labour target", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationLabourTarget, 0), selectedProject?.currency) },
+            { label: "Variations Total PO", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationPoCalledOff, 0), selectedProject?.currency) },
+            { label: "Variations Claimed", value: fmt(breakdownData.reduce((acc, r) => acc + r.variationClaimed, 0), selectedProject?.currency), valueColor: "red" },
           ]}
         />
       </div>

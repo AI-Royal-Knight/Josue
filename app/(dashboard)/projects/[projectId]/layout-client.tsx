@@ -3,9 +3,14 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { FolderOpen, Users, CheckSquare, MessageSquareWarning } from "lucide-react"
+import { FileText, FolderOpen, Users, CheckSquare, MessageSquareWarning } from "lucide-react"
 
 const navItems = [
+  {
+    label: "Project Details",
+    href: "details",
+    icon: FileText,
+  },
   {
     label: "Assign Management",
     href: "assign-management",

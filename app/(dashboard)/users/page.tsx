@@ -8,6 +8,7 @@ import { UserProfileDialog } from "@/components/user-profile-dialog"
 import { Switch } from "@/components/ui/switch"
 import { useRoleStore } from "@/lib/role-store"
 import { getApiBaseUrl } from "@/lib/api/client"
+import ProjectAdminUsers from "./project-admin-users"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,7 +52,7 @@ type PendingToggle = {
   nextValue: boolean
 }
 
-export default function Page() {
+function CompanyUsersPage() {
   const [users, setUsers] = useState<UserRow[]>([])
   const [loading, setLoading] = useState(true)
   const role = useRoleStore((s) => s.role)
@@ -388,4 +389,14 @@ export default function Page() {
       </AlertDialog>
     </div>
   )
+}
+
+export default function Page() {
+  const role = useRoleStore((s) => s.role)
+
+  if (role === "project_admin") {
+    return <ProjectAdminUsers />
+  }
+
+  return <CompanyUsersPage />
 }

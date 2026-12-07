@@ -38,7 +38,7 @@ export default function Page() {
       minWidth: 220,
       cellRenderer: (params: ICellRendererParams<ProjectItem, string>) => (
         <Link
-          href={`/projects/${params.data?.id}`}
+          href={`/projects/${params.data?.id}/details`}
           className="text-sm font-medium text-green-500"
           onClick={(e) => e.stopPropagation()}
         >

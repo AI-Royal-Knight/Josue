@@ -52,7 +52,7 @@ export interface SendInvitationPayload {
   role: string
   secondary_role?: string
   company_id?: number
-  project_id?: number
+  project_id?: string
 }
 
 export interface SendInvitationResponse {
@@ -67,6 +67,29 @@ export async function sendInvitation(
     method: "POST",
     body: payload,
   })
+}
+
+export interface PendingInvitation {
+  id: string
+  email: string
+  role: string
+  role_display: string
+  project_id: string | null
+  project_name: string | null
+  expires_at: string
+  is_expired: boolean
+  invitation_link: string
+}
+
+export async function getPendingInvitations(): Promise<PendingInvitation[]> {
+  return apiRequest<PendingInvitation[]>("/account/invitations/pending/")
+}
+
+export async function resendInvitation(id: string): Promise<{ success: boolean; message: string }> {
+  return apiRequest<{ success: boolean; message: string }>(
+    `/account/invitations/${id}/resend/`,
+    { method: "POST" }
+  )
 }
 
 // ── Accept (standard user) ────────────────────────────────────────────────────

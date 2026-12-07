@@ -123,6 +123,7 @@ export async function getMyProjects(): Promise<{ projects: ProjectItem[]; total_
 
 export interface FinancialBreakdownRow {
   period: string
+  currency?: string
   applicationValue: number
   totalSpent?: number
   projectValue: number

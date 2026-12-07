@@ -108,6 +108,7 @@ export function AssignUserModal({
         await sendInvitation({
           email: inviteEmail,
           role: roleKey,
+          project_id: projectId,
         })
         // Switch back to selection mode and reload users (though invitee won't be in list until they accept, we just notify success)
         setIsInviteMode(false)
