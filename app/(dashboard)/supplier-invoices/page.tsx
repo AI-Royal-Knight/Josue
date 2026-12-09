@@ -177,7 +177,7 @@ export default function SupplierInvoicesPage() {
             <button
               type="button"
               onClick={() => rawInv && handleOpenProcessDialog(rawInv)}
-              className="font-mono text-xs font-semibold text-blue-600 hover:underline"
+              className="font-mono text-xs font-semibold text-blue-400 hover:underline"
             >
               {params.value}
             </button>
@@ -198,12 +198,12 @@ export default function SupplierInvoicesPage() {
           const val = (params.value || "").toLowerCase()
           const colorClass =
             val === "approved" || val === "paid"
-              ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
+              ? "bg-emerald-500/10 text-emerald-300 ring-emerald-600/20"
               : val === "processing"
-              ? "bg-amber-50 text-amber-700 ring-amber-600/20"
+              ? "bg-amber-500/10 text-amber-300 ring-amber-600/20"
               : val === "rejected"
-              ? "bg-rose-50 text-rose-700 ring-rose-600/20"
-              : "bg-blue-50 text-blue-700 ring-blue-600/20"
+              ? "bg-rose-500/10 text-rose-300 ring-rose-600/20"
+              : "bg-blue-500/10 text-blue-300 ring-blue-600/20"
 
           return (
             <span
@@ -225,7 +225,7 @@ export default function SupplierInvoicesPage() {
               href={getMediaUrl(params.value) as string}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
+              className="inline-flex items-center gap-1 text-xs text-blue-400 hover:underline"
             >
               <Download className="h-3.5 w-3.5" />
               <span>View File</span>
@@ -257,11 +257,11 @@ export default function SupplierInvoicesPage() {
   )
 
   return (
-    <div className="w-full min-w-0 space-y-6 bg-white p-6">
+    <div className="w-full min-w-0 space-y-6 p-6 text-slate-100">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Supplier Invoices</h1>
-          <p className="mt-1 text-xs text-slate-500">
+          <h1 className="text-2xl font-bold text-white">Supplier Invoices</h1>
+          <p className="mt-1 text-xs text-slate-400">
             Review and process invoices submitted directly by suppliers.
           </p>
         </div>
@@ -292,7 +292,7 @@ export default function SupplierInvoicesPage() {
       />
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-white/10 pb-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {["all", "submitted", "processing", "approved", "rejected", "paid"].map((st) => (
             <button
@@ -300,8 +300,8 @@ export default function SupplierInvoicesPage() {
               onClick={() => setStatusFilter(st)}
               className={`rounded-lg px-3 py-1 text-xs font-semibold capitalize transition-colors ${
                 statusFilter === st
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-slate-700 text-white"
+                  : "text-slate-300 hover:bg-white/5"
               }`}
             >
               {st}
@@ -332,63 +332,63 @@ export default function SupplierInvoicesPage() {
 
       {/* Review / Process Invoice Dialog */}
       <Dialog open={Boolean(selectedInvoice)} onOpenChange={(open) => !open && setSelectedInvoice(null)}>
-        <DialogContent className="max-w-md bg-white text-slate-900">
+        <DialogContent className="max-w-md bg-[#0b1424] text-slate-100 border-white/10">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">Process Supplier Invoice</DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
+            <DialogDescription className="text-xs text-slate-400">
               Update submission status and procurement comments for this invoice.
             </DialogDescription>
           </DialogHeader>
 
           {selectedInvoice && (
             <div className="space-y-4 pt-2">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+              <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-xs space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Invoice Number:</span>
-                  <span className="font-mono font-bold text-slate-900">
+                  <span className="text-slate-400">Invoice Number:</span>
+                  <span className="font-mono font-bold text-slate-100">
                     {selectedInvoice.invoice_number}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Supplier:</span>
-                  <span className="font-semibold text-slate-900">
+                  <span className="text-slate-400">Supplier:</span>
+                  <span className="font-semibold text-slate-100">
                     {selectedInvoice.supplier_name}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Email:</span>
-                  <span className="text-slate-700">{selectedInvoice.supplier_email}</span>
+                  <span className="text-slate-400">Email:</span>
+                  <span className="text-slate-300">{selectedInvoice.supplier_email}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Invoice Amount:</span>
+                  <span className="text-slate-400">Invoice Amount:</span>
                   <span className="font-bold text-emerald-600">
                     £{parseFloat(selectedInvoice.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Date:</span>
-                  <span className="text-slate-700">{selectedInvoice.invoice_date}</span>
+                  <span className="text-slate-400">Date:</span>
+                  <span className="text-slate-300">{selectedInvoice.invoice_date}</span>
                 </div>
 
                 {/* PO / Call-Off linkage */}
                 {(selectedInvoice.po_reference || selectedInvoice.call_off_reference) && (
-                  <div className="pt-1.5 border-t border-slate-200 space-y-1">
+                  <div className="pt-1.5 border-t border-white/10 space-y-1">
                     {selectedInvoice.po_reference && (
                       <div className="flex justify-between">
-                        <span className="text-slate-500">PO Reference:</span>
-                        <span className="font-mono font-semibold text-blue-700">{selectedInvoice.po_reference}</span>
+                        <span className="text-slate-400">PO Reference:</span>
+                        <span className="font-mono font-semibold text-blue-300">{selectedInvoice.po_reference}</span>
                       </div>
                     )}
                     {selectedInvoice.call_off_reference && (
                       <div className="flex justify-between">
-                        <span className="text-slate-500">Call-Off Ref:</span>
-                        <span className="font-mono font-semibold text-purple-700">{selectedInvoice.call_off_reference}</span>
+                        <span className="text-slate-400">Call-Off Ref:</span>
+                        <span className="font-mono font-semibold text-purple-300">{selectedInvoice.call_off_reference}</span>
                       </div>
                     )}
                     {selectedInvoice.call_off_amount && (
                       <div className="flex justify-between items-center pt-1">
-                        <span className="text-slate-500">Call-Off Value:</span>
-                        <span className="font-bold text-slate-800">
+                        <span className="text-slate-400">Call-Off Value:</span>
+                        <span className="font-bold text-slate-200">
                           £{parseFloat(selectedInvoice.call_off_amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                         </span>
                       </div>
@@ -401,7 +401,7 @@ export default function SupplierInvoicesPage() {
                       const isMatch = Math.abs(diff) < 0.01
                       return (
                         <div className={`flex justify-between items-center rounded px-2 py-1 text-[11px] font-semibold ${
-                          isMatch ? "bg-emerald-50 text-emerald-700" : diff > 0 ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"
+                          isMatch ? "bg-emerald-500/10 text-emerald-300" : diff > 0 ? "bg-rose-500/10 text-rose-300" : "bg-amber-500/10 text-amber-300"
                         }`}>
                           <span>Match check:</span>
                           <span>
@@ -417,18 +417,18 @@ export default function SupplierInvoicesPage() {
                 )}
 
                 {selectedInvoice.description && (
-                  <div className="pt-1 border-t border-slate-200">
-                    <span className="text-slate-500">Description: </span>
-                    <span className="text-slate-700">{selectedInvoice.description}</span>
+                  <div className="pt-1 border-t border-white/10">
+                    <span className="text-slate-400">Description: </span>
+                    <span className="text-slate-300">{selectedInvoice.description}</span>
                   </div>
                 )}
                 {selectedInvoice.file_url && (
-                  <div className="pt-1 border-t border-slate-200">
+                  <div className="pt-1 border-t border-white/10">
                     <a
                       href={selectedInvoice.file_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-blue-600 hover:underline font-semibold"
+                      className="inline-flex items-center gap-1 text-blue-400 hover:underline font-semibold"
                     >
                       <Download className="h-3.5 w-3.5" />
                       View Uploaded Document

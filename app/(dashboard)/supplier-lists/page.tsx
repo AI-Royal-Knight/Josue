@@ -278,11 +278,11 @@ export default function SupplierListsPage() {
   ]
 
   return (
-    <div className="w-full min-w-0 space-y-6 bg-white p-6">
+    <div className="w-full min-w-0 space-y-6 p-6 text-slate-100">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Supplier Directory</h1>
-          <p className="mt-1 text-xs text-slate-500">
+          <h1 className="text-2xl font-bold text-white">Supplier Directory</h1>
+          <p className="mt-1 text-xs text-slate-400">
             Manage your company&apos;s supplier relationships, invitations, and terms.
           </p>
         </div>
@@ -303,13 +303,13 @@ export default function SupplierListsPage() {
       />
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+      <div className="flex items-center gap-2 border-b border-white/10 pb-2">
         <button
           onClick={() => setStatusFilter("all")}
           className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
             statusFilter === "all"
-              ? "bg-slate-900 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              ? "bg-slate-700 text-white"
+              : "text-slate-300 hover:bg-white/5"
           }`}
         >
           All ({data.length})
@@ -319,7 +319,7 @@ export default function SupplierListsPage() {
           className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
             statusFilter === "active"
               ? "bg-emerald-600 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              : "text-slate-300 hover:bg-white/5"
           }`}
         >
           Active ({stats.active})
@@ -329,7 +329,7 @@ export default function SupplierListsPage() {
           className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
             statusFilter === "pending"
               ? "bg-amber-600 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              : "text-slate-300 hover:bg-white/5"
           }`}
         >
           Pending ({stats.pending})
@@ -339,7 +339,7 @@ export default function SupplierListsPage() {
           className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
             statusFilter === "declined"
               ? "bg-rose-600 text-white"
-              : "text-slate-600 hover:bg-slate-100"
+              : "text-slate-300 hover:bg-white/5"
           }`}
         >
           Declined ({data.filter((s) => s.status === "declined").length})
