@@ -469,7 +469,7 @@ export default function SupplierInvoicesPage() {
                   variant="outline"
                   onClick={() => setSelectedInvoice(null)}
                   disabled={isUpdating}
-                  className="text-xs"
+                  className="border-white/10 bg-transparent text-xs text-slate-200 hover:bg-white/5 hover:text-white"
                 >
                   Cancel
                 </Button>
