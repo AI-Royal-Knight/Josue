@@ -357,8 +357,8 @@ export default function Page() {
   ]
 
   return (
-    <div className="w-full min-w-0 space-y-6 bg-white p-6">
-      <h1 className="text-primary">Supplier List</h1>
+    <div className="w-full min-w-0 space-y-6 p-6 text-slate-100">
+      <h1 className="text-2xl font-semibold text-white">Supplier List</h1>
 
       <TableStat summaryRows={summaryRows} />
 
@@ -405,6 +405,7 @@ export default function Page() {
               variant="outline"
               onClick={() => setCommentDialogOpen(false)}
               disabled={commentSaving}
+              className="border-white/10 bg-transparent text-slate-200 hover:bg-white/5 hover:text-white"
             >
               Cancel
             </Button>
@@ -432,13 +433,13 @@ export default function Page() {
           </DialogHeader>
 
           {selectedInvoice ? (
-            <div className="max-h-[70vh] overflow-auto border border-input bg-white p-6">
+            <div className="max-h-[70vh] overflow-auto rounded-lg border border-white/10 bg-[#0b1424] p-6 text-slate-100">
               <div className="flex items-start justify-between gap-6">
                 <div>
-                  <h2 className="text-lg font-semibold">INVOICE</h2>
-                  <p className="text-sm text-muted-foreground">{selectedInvoice.supplierName}</p>
+                  <h2 className="text-lg font-semibold text-white">INVOICE</h2>
+                  <p className="text-sm text-slate-400">{selectedInvoice.supplierName}</p>
                 </div>
-                <div className="text-right text-sm space-y-1">
+                <div className="space-y-1 text-right text-sm">
                   <div>
                     <span className="font-medium">Invoice Number:</span>{" "}
                     {selectedInvoice.invoiceNumber}
@@ -454,9 +455,9 @@ export default function Page() {
                   <div>
                     <span className="font-medium">Paid:</span>{" "}
                     {selectedInvoice.paid ? (
-                      <span className="text-green-600 font-semibold">Yes</span>
+                      <span className="font-semibold text-green-400">Yes</span>
                     ) : (
-                      <span className="text-red-500 font-semibold">No</span>
+                      <span className="font-semibold text-red-400">No</span>
                     )}
                   </div>
                   <div>
@@ -500,17 +501,17 @@ export default function Page() {
               </table>
 
               <div className="mt-6 grid grid-cols-3 gap-4 text-sm">
-                <div className="space-y-1 rounded border p-3">
-                  <div className="font-medium text-muted-foreground">Credit Limit</div>
+                <div className="space-y-1 rounded border border-white/10 bg-white/[0.03] p-3">
+                  <div className="font-medium text-slate-400">Credit Limit</div>
                   <div className="font-semibold">{selectedInvoice.creditLimit}</div>
                 </div>
-                <div className="space-y-1 rounded border p-3">
-                  <div className="font-medium text-muted-foreground">Month Credit Used</div>
+                <div className="space-y-1 rounded border border-white/10 bg-white/[0.03] p-3">
+                  <div className="font-medium text-slate-400">Month Credit Used</div>
                   <div className="font-semibold">{selectedInvoice.monthCreditUsed}</div>
                 </div>
-                <div className="space-y-1 rounded border p-3">
-                  <div className="font-medium text-muted-foreground">Available Credit</div>
-                  <div className={`font-semibold ${Number(selectedInvoice.availableCredit.replace(/[^0-9.-]/g, "")) < 0 ? "text-red-500" : "text-green-600"}`}>
+                <div className="space-y-1 rounded border border-white/10 bg-white/[0.03] p-3">
+                  <div className="font-medium text-slate-400">Available Credit</div>
+                  <div className={`font-semibold ${Number(selectedInvoice.availableCredit.replace(/[^0-9.-]/g, "")) < 0 ? "text-red-400" : "text-green-400"}`}>
                     {selectedInvoice.availableCredit}
                   </div>
                 </div>
@@ -519,7 +520,12 @@ export default function Page() {
           ) : null}
 
           <DialogFooter>
-            <Button variant="outline" type="button" onClick={() => setInvoiceDialogOpen(false)}>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setInvoiceDialogOpen(false)}
+              className="border-white/10 bg-transparent text-slate-200 hover:bg-white/5 hover:text-white"
+            >
               Close
             </Button>
             <Button

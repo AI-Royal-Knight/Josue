@@ -29,6 +29,10 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { getUserInvoices, payUserInvoice, UserInvoiceApi } from "@/lib/api/user-invoices"
+import {
+  getProcurementProjects,
+  type ProcurementProject,
+} from "@/lib/api/quotations"
 import { toast } from "sonner"
 
 function buildInvoiceDocHtml(invoice: UserInvoiceApi) {
@@ -81,6 +85,7 @@ function buildInvoiceDocHtml(invoice: UserInvoiceApi) {
 
 export default function InvoiceListPage() {
   const [projectFilter, setProjectFilter] = useState("all")
+  const [projects, setProjects] = useState<ProcurementProject[]>([])
   const [rows, setRows] = useState<UserInvoiceApi[]>([])
   const [loading, setLoading] = useState(true)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -98,8 +103,12 @@ export default function InvoiceListPage() {
     async function load() {
       setLoading(true)
       try {
-        const res = await getUserInvoices({ finance_view: true })
+        const [res, projectList] = await Promise.all([
+          getUserInvoices({ finance_view: true }),
+          getProcurementProjects().catch(() => [] as ProcurementProject[]),
+        ])
         setRows(res.invoices)
+        setProjects(projectList)
       } catch (e) {
         console.error("Failed to load invoices", e)
         toast.error("Failed to load invoice list")
@@ -151,13 +160,26 @@ export default function InvoiceListPage() {
     }
   }
 
-  // Build unique project list from invoices
-  const projectOptions = Array.from(new Set(rows.map((r) => r.project))).filter(Boolean)
+  // Build project options from the accessible project list (not only invoices),
+  // so the dropdown always exposes individual projects even before any invoice exists.
+  const projectOptions = Array.from(
+    new Map(
+      projects.map((project) => [String(project.id), project.project_name])
+    ).entries()
+  ).map(([id, name]) => ({ id, name }))
+
+  const selectedProjectName = projectOptions.find(
+    (option) => option.id === projectFilter
+  )?.name
 
   const filteredRows =
     projectFilter === "all"
       ? rows
-      : rows.filter((r) => r.project === projectFilter)
+      : rows.filter((r) =>
+          r.projectId
+            ? r.projectId === projectFilter
+            : r.project === selectedProjectName
+        )
 
   // Summary stats
   const paidCount = rows.filter((r) => r.paid).length
@@ -279,8 +301,8 @@ export default function InvoiceListPage() {
   ]
 
   return (
-    <div className="w-full space-y-6 bg-white p-6">
-      <h1 className="text-primary">Invoice List</h1>
+    <div className="w-full space-y-6 p-6 text-slate-100">
+      <h1 className="text-2xl font-semibold text-white">Invoice List</h1>
 
       <TableStat summaryRows={summaryRows} />
 
@@ -292,8 +314,8 @@ export default function InvoiceListPage() {
           <SelectContent>
             <SelectItem value="all">All Projects</SelectItem>
             {projectOptions.map((p) => (
-              <SelectItem key={p} value={p}>
-                {p}
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -329,11 +351,11 @@ export default function InvoiceListPage() {
           </DialogHeader>
 
           {selectedInvoice ? (
-            <div className="max-h-[70vh] overflow-auto border border-input bg-white p-6">
+            <div className="max-h-[70vh] overflow-auto rounded-lg border border-white/10 bg-[#0b1424] p-6 text-slate-100">
               <div className="flex items-start justify-between gap-6">
                 <div>
-                  <h2 className="text-lg font-semibold">INVOICE</h2>
-                  <p className="text-sm text-muted-foreground">
+                  <h2 className="text-lg font-semibold text-white">INVOICE</h2>
+                  <p className="text-sm text-slate-400">
                     {selectedInvoice.description}
                   </p>
                 </div>
@@ -395,6 +417,7 @@ export default function InvoiceListPage() {
               variant="outline"
               type="button"
               onClick={() => setInvoiceDialogOpen(false)}
+              className="border-white/10 bg-transparent text-slate-200 hover:bg-white/5 hover:text-white"
             >
               Close
             </Button>

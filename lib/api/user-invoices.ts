@@ -7,6 +7,7 @@ export type UserInvoiceApi = {
   variationSheetNo: string
   nfiProformaNo: string
   project: string
+  projectId?: string
   workArea: string
   workSection: string
   description: string
