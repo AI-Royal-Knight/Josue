@@ -10,17 +10,30 @@ import {
   CreditCard,
   Loader2,
   LogOut,
+  Pencil,
   ShieldCheck,
   XCircle,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   getSupplierCompanies,
+  updateSupplierCompanyRelationship,
   type SupplierCompanyRelationship,
 } from "@/lib/api/suppliers"
 import { useAuthStore } from "@/lib/auth-store"
 import { useSupplierStore } from "@/lib/supplier-store"
+import { toast } from "sonner"
 
 export default function SupplierCompaniesPage() {
   const router = useRouter()
@@ -29,6 +42,44 @@ export default function SupplierCompaniesPage() {
 
   const [loading, setLoading] = useState(true)
   const [companies, setCompanies] = useState<SupplierCompanyRelationship[]>([])
+  const [editingCompany, setEditingCompany] = useState<SupplierCompanyRelationship | null>(null)
+  const [termsDraft, setTermsDraft] = useState("")
+  const [creditDraft, setCreditDraft] = useState("")
+  const [savingTerms, setSavingTerms] = useState(false)
+
+  const openTermsDialog = (company: SupplierCompanyRelationship) => {
+    setEditingCompany(company)
+    setTermsDraft(String(company.eom_payment_terms ?? 30))
+    setCreditDraft(String(company.credit_limit ?? "0"))
+  }
+
+  const handleSaveTerms = async () => {
+    if (!editingCompany) return
+    const terms = parseInt(termsDraft, 10)
+    if (isNaN(terms) || terms < 0) {
+      toast.error("Payment terms must be a valid number of days.")
+      return
+    }
+    const credit = parseFloat(creditDraft)
+    if (isNaN(credit) || credit < 0) {
+      toast.error("Credit limit must be a valid amount.")
+      return
+    }
+    setSavingTerms(true)
+    try {
+      const updated = await updateSupplierCompanyRelationship(editingCompany.id, {
+        eom_payment_terms: terms,
+        credit_limit: credit,
+      })
+      setCompanies((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
+      toast.success("Payment terms and credit limit updated.")
+      setEditingCompany(null)
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update payment terms.")
+    } finally {
+      setSavingTerms(false)
+    }
+  }
 
   useEffect(() => {
     const token = localStorage.getItem("tresta:accessToken")
@@ -169,14 +220,23 @@ export default function SupplierCompaniesPage() {
                               {company.eom_payment_terms} Days EOM
                             </span>
                           </div>
-                          {parseFloat(company.credit_limit) > 0 && (
-                            <div className="flex items-center justify-between">
-                              <span>Credit Limit:</span>
-                              <span className="font-medium text-slate-300">
-                                £{parseFloat(company.credit_limit).toLocaleString()}
-                              </span>
-                            </div>
-                          )}
+                          <div className="flex items-center justify-between">
+                            <span>Credit Limit:</span>
+                            <span className="font-medium text-slate-300">
+                              £{parseFloat(company.credit_limit || "0").toLocaleString(undefined, {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openTermsDialog(company)}
+                            className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Update Payment Terms &amp; Credit Limit
+                          </button>
                         </div>
                       </div>
 
@@ -234,6 +294,60 @@ export default function SupplierCompaniesPage() {
           </div>
         )}
       </main>
+
+      {/* Update payment terms & credit limit dialog */}
+      <Dialog open={Boolean(editingCompany)} onOpenChange={(open) => !open && setEditingCompany(null)}>
+        <DialogContent className="max-w-md border-white/10 bg-[#0d1527] text-white">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">Payment Terms &amp; Credit Limit</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400">
+              Set the payment terms and credit limit you offer to{" "}
+              <span className="font-medium text-slate-200">{editingCompany?.company_name}</span>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-slate-300">Payment Terms (Days EOM)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={365}
+                value={termsDraft}
+                onChange={(e) => setTermsDraft(e.target.value)}
+                className="border-white/10 bg-white/5 text-white"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-slate-300">Credit Limit (£)</Label>
+              <Input
+                type="number"
+                min={0}
+                step="0.01"
+                value={creditDraft}
+                onChange={(e) => setCreditDraft(e.target.value)}
+                className="border-white/10 bg-white/5 text-white"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEditingCompany(null)}
+              disabled={savingTerms}
+              className="border-white/10 bg-transparent text-xs text-slate-200 hover:bg-white/5"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveTerms}
+              disabled={savingTerms}
+              className="bg-blue-600 text-xs font-semibold text-white hover:bg-blue-500"
+            >
+              {savingTerms ? "Saving..." : "Save Changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

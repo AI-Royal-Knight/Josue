@@ -49,6 +49,8 @@ export interface AcceptSupplierInvitationPayload {
   last_name?: string
   company_name?: string
   password?: string
+  eom_payment_terms?: number
+  credit_limit?: number
 }
 
 export interface AcceptSupplierInvitationResponse {
@@ -90,11 +92,14 @@ export interface SupplierInvoice {
   invoice_number: string
   invoice_date: string
   amount: string
+  vat_amount: string
+  total_amount: string
   description: string
   file: string | null
   file_url: string | null
   status: "submitted" | "processing" | "approved" | "rejected" | "paid"
   procurement_comments: string
+  supplier_comments: string
   // PO / Call-Off linkage
   po_reference: string | null
   call_off_reference: string | null
@@ -237,6 +242,36 @@ export async function supplierLogin(payload: { email: string; password: string }
  */
 export async function getSupplierCompanies(): Promise<SupplierCompanyRelationship[]> {
   return apiRequest<SupplierCompanyRelationship[]>("/supplier/companies/")
+}
+
+/**
+ * Update the payment terms / credit limit the supplier offers a client company.
+ */
+export async function updateSupplierCompanyRelationship(
+  relationshipId: string,
+  payload: { eom_payment_terms?: number; credit_limit?: number }
+): Promise<SupplierCompanyRelationship> {
+  return apiRequest<SupplierCompanyRelationship>(`/supplier/companies/${relationshipId}/`, {
+    method: "PATCH",
+    body: payload,
+  })
+}
+
+/**
+ * Update the supplier's comment on an invoice (two-way communication with procurement).
+ */
+export async function updateSupplierInvoiceComment(
+  companyId: string,
+  invoiceId: string,
+  supplierComments: string
+): Promise<SupplierInvoice> {
+  return apiRequest<SupplierInvoice>(`/supplier/invoices/${invoiceId}/`, {
+    method: "PATCH",
+    body: { supplier_comments: supplierComments },
+    headers: {
+      "X-Company-ID": companyId,
+    },
+  })
 }
 
 /**

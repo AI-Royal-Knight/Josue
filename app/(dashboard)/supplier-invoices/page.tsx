@@ -50,11 +50,14 @@ type InvoiceRow = {
   supplierName: string
   supplierEmail: string
   amount: string
+  vatAmount: string
+  totalAmount: string
   poReference: string
   callOffReference: string
   description: string
   status: string
   procurementComments: string
+  supplierComments: string
   fileUrl: string | null
   submittedAt: string
 }
@@ -126,22 +129,33 @@ export default function SupplierInvoicesPage() {
   }, [invoices, statusFilter, searchQuery])
 
   const rows: InvoiceRow[] = useMemo(() => {
-    return filteredInvoices.map((inv, idx) => ({
-      id: inv.id,
-      no: String(idx + 1).padStart(2, "0"),
-      invoiceNumber: inv.invoice_number,
-      date: inv.invoice_date,
-      supplierName: inv.supplier_name,
-      supplierEmail: inv.supplier_email,
-      amount: `£${parseFloat(inv.amount || "0").toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
-      poReference: inv.po_reference || "—",
-      callOffReference: inv.call_off_reference || "—",
-      description: inv.description || "—",
-      status: inv.status,
-      procurementComments: inv.procurement_comments || "—",
-      fileUrl: inv.file_url,
-      submittedAt: new Date(inv.created_at).toLocaleDateString(),
-    }))
+    return filteredInvoices.map((inv, idx) => {
+      const value = parseFloat(inv.amount || "0") || 0
+      const vat = parseFloat(inv.vat_amount || "0") || 0
+      const total =
+        inv.total_amount !== undefined && inv.total_amount !== null && inv.total_amount !== ""
+          ? parseFloat(inv.total_amount) || 0
+          : value + vat
+      return {
+        id: inv.id,
+        no: String(idx + 1).padStart(2, "0"),
+        invoiceNumber: inv.invoice_number,
+        date: inv.invoice_date,
+        supplierName: inv.supplier_name,
+        supplierEmail: inv.supplier_email,
+        amount: `£${value.toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
+        vatAmount: `£${vat.toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
+        totalAmount: `£${total.toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
+        poReference: inv.po_reference || "—",
+        callOffReference: inv.call_off_reference || "—",
+        description: inv.description || "—",
+        status: inv.status,
+        procurementComments: inv.procurement_comments || "—",
+        supplierComments: inv.supplier_comments || "—",
+        fileUrl: inv.file_url,
+        submittedAt: new Date(inv.created_at).toLocaleDateString(),
+      }
+    })
   }, [filteredInvoices])
 
   const stats = useMemo(() => {
@@ -187,7 +201,9 @@ export default function SupplierInvoicesPage() {
       { headerName: "Invoice Date", field: "date", minWidth: 110 },
       { headerName: "Supplier Name", field: "supplierName", minWidth: 160 },
       { headerName: "Supplier Email", field: "supplierEmail", minWidth: 180 },
-      { headerName: "Amount", field: "amount", minWidth: 120 },
+      { headerName: "Value", field: "amount", minWidth: 110 },
+      { headerName: "VAT", field: "vatAmount", minWidth: 110 },
+      { headerName: "Total Invoice", field: "totalAmount", minWidth: 130 },
       { headerName: "PO Reference", field: "poReference", minWidth: 140 },
       { headerName: "Call-Off Ref", field: "callOffReference", minWidth: 130 },
       {
@@ -233,6 +249,7 @@ export default function SupplierInvoicesPage() {
           )
         },
       },
+      { headerName: "Supplier Comments", field: "supplierComments", minWidth: 180 },
       { headerName: "Procurement Notes", field: "procurementComments", minWidth: 180 },
       {
         headerName: "Action",
@@ -360,9 +377,25 @@ export default function SupplierInvoicesPage() {
                   <span className="text-slate-300">{selectedInvoice.supplier_email}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">Invoice Amount:</span>
-                  <span className="font-bold text-emerald-600">
+                  <span className="text-slate-400">Value:</span>
+                  <span className="text-slate-200">
                     £{parseFloat(selectedInvoice.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">VAT:</span>
+                  <span className="text-slate-200">
+                    £{(parseFloat(selectedInvoice.vat_amount || "0") || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Total Invoice:</span>
+                  <span className="font-bold text-emerald-400">
+                    £{(
+                      selectedInvoice.total_amount !== undefined && selectedInvoice.total_amount !== null
+                        ? parseFloat(selectedInvoice.total_amount)
+                        : (parseFloat(selectedInvoice.amount) || 0) + (parseFloat(selectedInvoice.vat_amount || "0") || 0)
+                    ).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -422,10 +455,16 @@ export default function SupplierInvoicesPage() {
                     <span className="text-slate-300">{selectedInvoice.description}</span>
                   </div>
                 )}
+                {selectedInvoice.supplier_comments && (
+                  <div className="pt-1 border-t border-white/10">
+                    <span className="text-slate-400">Supplier Comment: </span>
+                    <span className="whitespace-pre-wrap text-slate-300">{selectedInvoice.supplier_comments}</span>
+                  </div>
+                )}
                 {selectedInvoice.file_url && (
                   <div className="pt-1 border-t border-white/10">
                     <a
-                      href={selectedInvoice.file_url}
+                      href={getMediaUrl(selectedInvoice.file_url) as string}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-blue-400 hover:underline font-semibold"

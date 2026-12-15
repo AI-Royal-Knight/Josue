@@ -9,6 +9,9 @@ export interface QuotationLineItem {
   each: number
   comments: string
   supplier_price?: string | null
+  supplier_comment?: string | null
+  supplier_attachment?: string | null
+  supplier_attachment_url?: string | null
 }
 
 export interface QuotationHistory {
@@ -41,6 +44,8 @@ export interface Quotation {
   quote_approval_reasons?: string | null
   requote_comments?: string | null
   project_name: string
+  project_currency?: string | null
+  requesting_company_name?: string | null
   main_folder_name?: string | null
   sub_folder_name?: string | null
   supplier_quote_pdf?: string | null

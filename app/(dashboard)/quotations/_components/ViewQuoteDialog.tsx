@@ -81,6 +81,8 @@ function buildQuoteDocHtml(quote: QuotePreviewData) {
             <th style="padding: 6px 8px; border: 1px solid #ddd;">Description</th>
             <th style="padding: 6px 8px; border: 1px solid #ddd; width: 60px; text-align: right;">Qty</th>
             <th style="padding: 6px 8px; border: 1px solid #ddd; width: 100px; text-align: right;">Supplier Price</th>
+            <th style="padding: 6px 8px; border: 1px solid #ddd; width: 60px; text-align: right;">Discount</th>
+            <th style="padding: 6px 8px; border: 1px solid #ddd;">Supplier Comment</th>
           </tr>
         </thead>
         <tbody>
@@ -89,6 +91,8 @@ function buildQuoteDocHtml(quote: QuotePreviewData) {
             <td style="padding: 6px 8px; border: 1px solid #ddd;">${item.description}</td>
             <td style="padding: 6px 8px; border: 1px solid #ddd; text-align: right;">${item.qty} ${item.per || ''}</td>
             <td style="padding: 6px 8px; border: 1px solid #ddd; text-align: right;">${item.supplier_price ? '£' + Number(item.supplier_price).toLocaleString("en-US", { minimumFractionDigits: 2 }) : '-'}</td>
+            <td style="padding: 6px 8px; border: 1px solid #ddd; text-align: right;">${Number(item.discount || 0) > 0 ? Number(item.discount) + '%' : '-'}</td>
+            <td style="padding: 6px 8px; border: 1px solid #ddd;">${item.supplier_comment || '-'}${item.supplier_attachment_url ? `<br/><a href="${item.supplier_attachment_url}">Attachment</a>` : ''}</td>
           </tr>
           `).join('')}
         </tbody>
@@ -232,15 +236,26 @@ export default function ViewQuoteDialog({ open, onOpenChange, quote }: Props) {
                                                 <th className="px-3 py-2 font-medium">Description</th>
                                                 <th className="px-3 py-2 font-medium text-right">Qty</th>
                                                 <th className="px-3 py-2 font-medium text-right">Supplier Price</th>
+                                                <th className="px-3 py-2 font-medium text-right">Discount</th>
+                                                <th className="px-3 py-2 font-medium">Supplier Comment</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-white/10">
                                             {quote.lineItems.map((item, idx) => (
-                                                <tr key={idx} className="hover:bg-slate-800/30">
+                                                <tr key={idx} className="hover:bg-slate-800/30 align-top">
                                                     <td className="px-3 py-2">{item.description}</td>
                                                     <td className="px-3 py-2 text-right">{item.qty} {item.per || ''}</td>
                                                     <td className="px-3 py-2 text-right">
                                                         {item.supplier_price ? `£${Number(item.supplier_price).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : "-"}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right">{Number(item.discount || 0) > 0 ? `${Number(item.discount)}%` : "-"}</td>
+                                                    <td className="px-3 py-2">
+                                                        {item.supplier_comment || "-"}
+                                                        {item.supplier_attachment_url && (
+                                                            <a href={item.supplier_attachment_url.startsWith("http") ? item.supplier_attachment_url : `${getApiBaseUrl().replace("/api/v1", "")}${item.supplier_attachment_url}`} target="_blank" rel="noreferrer" className="mt-1 block text-[11px] text-blue-400 hover:underline">
+                                                                View attachment
+                                                            </a>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             ))}

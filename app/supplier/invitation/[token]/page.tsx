@@ -51,6 +51,8 @@ export default function SupplierInvitationPage() {
   const [companyName, setCompanyName] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
+  const [eomTerms, setEomTerms] = useState("30")
+  const [creditLimit, setCreditLimit] = useState("0")
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDeclining, setIsDeclining] = useState(false)
@@ -128,11 +130,26 @@ export default function SupplierInvitationPage() {
 
     setIsSubmitting(true)
     try {
+      const termsNum = parseInt(eomTerms, 10)
+      const creditNum = parseFloat(creditLimit)
+      if (isNaN(termsNum) || termsNum < 0) {
+        toast.error("Payment terms must be a valid number of days.")
+        setIsSubmitting(false)
+        return
+      }
+      if (isNaN(creditNum) || creditNum < 0) {
+        toast.error("Credit limit must be a valid amount.")
+        setIsSubmitting(false)
+        return
+      }
+
       const res = await acceptSupplierInvitation(token, {
         first_name: firstName,
         last_name: lastName,
         company_name: companyName,
         password: password || undefined,
+        eom_payment_terms: termsNum,
+        credit_limit: creditNum,
       })
 
       toast.success(res.message || "Invitation accepted!")
@@ -297,6 +314,40 @@ export default function SupplierInvitationPage() {
               <Clock className="h-3 w-3" />
               Pending Acceptance
             </span>
+          </div>
+        </div>
+
+        {/* Payment terms & credit limit you offer this client company */}
+        <div className="mb-6 space-y-3 rounded-xl border border-white/5 bg-white/[0.02] p-4">
+          <div>
+            <p className="text-sm font-semibold text-white">Terms You Offer {invitation.company_name}</p>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Set your payment terms and credit limit for this client. You can update these later from Select Client Company.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-slate-300">Payment Terms (Days EOM)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={365}
+                value={eomTerms}
+                onChange={(e) => setEomTerms(e.target.value)}
+                className="border-white/10 bg-white/5 text-white"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-slate-300">Credit Limit (£)</Label>
+              <Input
+                type="number"
+                min={0}
+                step="0.01"
+                value={creditLimit}
+                onChange={(e) => setCreditLimit(e.target.value)}
+                className="border-white/10 bg-white/5 text-white"
+              />
+            </div>
           </div>
         </div>
 

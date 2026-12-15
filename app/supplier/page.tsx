@@ -43,6 +43,7 @@ import {
   getSupplierInvoices,
   getSupplierCallOffs,
   submitSupplierInvoice,
+  updateSupplierInvoiceComment,
   getSupplierQuotations,
   submitSupplierQuotationById,
   type SupplierCompanyRelationship,
@@ -52,9 +53,17 @@ import {
   type Quotation,
   type QuotationLineItem,
 } from "@/lib/api/suppliers"
-import { getApiBaseUrl } from "@/lib/api/client"
+import { getMediaUrl } from "@/lib/api/client"
 import { useAuthStore } from "@/lib/auth-store"
 import { useSupplierStore } from "@/lib/supplier-store"
+import {
+  appendQuoteResponseToFormData,
+  exportQuoteLineItemsToExcel,
+  getQuoteCurrencySymbol,
+  importQuoteLineItemsFromFile,
+  initQuoteLineDrafts,
+  type QuoteLineDraft,
+} from "@/lib/supplier-quote"
 
 export default function SupplierPortalPage() {
   const router = useRouter()
@@ -77,14 +86,19 @@ export default function SupplierPortalPage() {
   const [invoices, setInvoices] = useState<SupplierInvoice[]>([])
   const [invoicesLoading, setInvoicesLoading] = useState(false)
   const [invoiceSearch, setInvoiceSearch] = useState("")
+  const [invoiceStatusFilter, setInvoiceStatusFilter] = useState<string>("all")
+  const [selectedInvoice, setSelectedInvoice] = useState<SupplierInvoice | null>(null)
+  const [invoiceCommentDraft, setInvoiceCommentDraft] = useState("")
+  const [savingInvoiceComment, setSavingInvoiceComment] = useState(false)
 
   // Quote Review & Pricing Modal State
   const [selectedQuote, setSelectedQuote] = useState<Quotation | null>(null)
   const [isQuoteModalOpen, setIsQuoteModalOpen] = useState(false)
-  const [quotePrices, setQuotePrices] = useState<Record<string, string>>({})
+  const [quoteDrafts, setQuoteDrafts] = useState<Record<string, QuoteLineDraft>>({})
   const [quotePdfFile, setQuotePdfFile] = useState<File | null>(null)
   const [isSubmittingQuote, setIsSubmittingQuote] = useState(false)
   const [copiedRef, setCopiedRef] = useState<string | null>(null)
+  const [draggingQuoteItemId, setDraggingQuoteItemId] = useState<string | null>(null)
 
   // Invoice Upload Modal State
   const [isUploadOpen, setIsUploadOpen] = useState(false)
@@ -94,8 +108,10 @@ export default function SupplierPortalPage() {
     new Date().toISOString().split("T")[0]
   )
   const [amount, setAmount] = useState("")
+  const [vatAmount, setVatAmount] = useState("")
   const [description, setDescription] = useState("")
   const [selectedInvoiceFile, setSelectedInvoiceFile] = useState<File | null>(null)
+  const [isDraggingInvoiceFile, setIsDraggingInvoiceFile] = useState(false)
 
   // PO / Call-Off selector state for invoice submission
   const [callOffGroups, setCallOffGroups] = useState<SupplierCallOffGroup[]>([])
@@ -200,30 +216,53 @@ export default function SupplierPortalPage() {
   // Handle open quote modal
   const handleOpenQuoteModal = (quote: Quotation) => {
     setSelectedQuote(quote)
-    const initialPrices: Record<string, string> = {}
-    if (quote.line_items) {
-      quote.line_items.forEach((item) => {
-        if (item.id) {
-          initialPrices[String(item.id)] = item.supplier_price != null ? String(item.supplier_price) : ""
-        }
-      })
-    }
-    setQuotePrices(initialPrices)
+    setQuoteDrafts(initQuoteLineDrafts(quote.line_items))
     setQuotePdfFile(null)
+    setDraggingQuoteItemId(null)
     setIsQuoteModalOpen(true)
+  }
+
+  const updateQuoteDraft = (id: string, patch: Partial<QuoteLineDraft>) => {
+    setQuoteDrafts((prev) => ({
+      ...prev,
+      [id]: {
+        price: prev[id]?.price ?? "",
+        discount: prev[id]?.discount ?? "",
+        comment: prev[id]?.comment ?? "",
+        file: prev[id]?.file ?? null,
+        ...patch,
+      },
+    }))
+  }
+
+  const handleQuoteItemFile = (id: string, file: File | null) => {
+    if (!file) return
+    const ok =
+      file.type.startsWith("image/") ||
+      file.type === "application/pdf" ||
+      /\.(pdf|jpe?g|png|webp|gif|bmp|heic|svg)$/i.test(file.name)
+    if (!ok) {
+      toast.error("Please attach a PDF or image file.")
+      return
+    }
+    updateQuoteDraft(id, { file })
   }
 
   // Calculate live total in modal
   const calculateModalTotal = () => {
     if (!selectedQuote || !selectedQuote.line_items) return 0
     return selectedQuote.line_items.reduce((acc, item) => {
-      const enteredPrice = quotePrices[String(item.id)]
+      const draft = quoteDrafts[String(item.id)]
+      const enteredPrice = draft?.price
       const price =
         enteredPrice !== undefined && enteredPrice !== ""
           ? parseFloat(enteredPrice) || 0
           : (item.each || 0)
       const qty = Number(item.qty) || 1
-      const discount = Number(item.discount) || 0
+      const discount =
+        draft?.discount !== undefined && draft?.discount !== ""
+          ? parseFloat(draft.discount) || 0
+          : Number(item.discount) || 0
       return acc + (qty * price * (1 - discount / 100))
     }, 0)
   }
@@ -242,28 +281,49 @@ export default function SupplierPortalPage() {
   // Set all line items to target rates
   const handleAcceptTargetRates = () => {
     if (!selectedQuote || !selectedQuote.line_items) return
-    const updatedPrices: Record<string, string> = {}
-    selectedQuote.line_items.forEach((item) => {
-      if (item.id) {
-        updatedPrices[String(item.id)] = String(item.each || "0")
-      }
+    setQuoteDrafts((prev) => {
+      const updated: Record<string, QuoteLineDraft> = { ...prev }
+      selectedQuote.line_items?.forEach((item) => {
+        if (!item.id) return
+        const id = String(item.id)
+        updated[id] = {
+          price: String(item.each || "0"),
+          discount: updated[id]?.discount ?? (Number(item.discount) ? String(item.discount) : ""),
+          comment: updated[id]?.comment ?? (item.supplier_comment || ""),
+          file: updated[id]?.file ?? null,
+        }
+      })
+      return updated
     })
-    setQuotePrices(updatedPrices)
     toast.success("All line items set to Target Rates!")
   }
 
   // 1-Click Agree to Target Price and submit
   const handleAcceptAndSubmit = async () => {
     if (!activeCompanyId || !selectedQuote || !selectedQuote.line_items) return
-    const itemsData = selectedQuote.line_items.map((item) => ({
-      id: item.id,
-      supplier_price: parseFloat(String(item.each || "0")),
-    }))
+    const itemsData = selectedQuote.line_items.map((item) => {
+      const draft = quoteDrafts[String(item.id)]
+      const entry: any = {
+        id: item.id,
+        supplier_price: parseFloat(String(item.each || "0")),
+      }
+      if (draft?.discount !== undefined && draft.discount !== "") {
+        entry.discount = parseFloat(draft.discount)
+      }
+      if (draft?.comment) entry.supplier_comment = draft.comment
+      return entry
+    })
 
     setIsSubmittingQuote(true)
     try {
       const formData = new FormData()
       formData.append("line_items", JSON.stringify(itemsData))
+      selectedQuote.line_items.forEach((item) => {
+        const draft = quoteDrafts[String(item.id)]
+        if (item.id && draft?.file) {
+          formData.append(`item_file_${item.id}`, draft.file)
+        }
+      })
       if (quotePdfFile) {
         formData.append("supplier_quote_pdf", quotePdfFile)
       }
@@ -283,28 +343,24 @@ export default function SupplierPortalPage() {
     e.preventDefault()
     if (!activeCompanyId || !selectedQuote) return
 
-    const itemsData = Object.entries(quotePrices)
-      .filter(([_, price]) => price !== "")
-      .map(([id, price]) => ({
-        id,
-        supplier_price: parseFloat(price)
-      }))
+    const formData = new FormData()
+    const { hasPayload, hasNewAttachments } = appendQuoteResponseToFormData(
+      formData,
+      selectedQuote.line_items,
+      quoteDrafts
+    )
 
-    if (itemsData.length === 0 && !quotePdfFile) {
-      toast.error("Please enter at least one unit price or attach your quote PDF.")
+    if (quotePdfFile) {
+      formData.append("supplier_quote_pdf", quotePdfFile)
+    }
+
+    if (!hasPayload && !hasNewAttachments && !quotePdfFile) {
+      toast.error("Please enter at least one price/comment, attach a line file, or attach your quote PDF.")
       return
     }
 
     setIsSubmittingQuote(true)
     try {
-      const formData = new FormData()
-      if (quotePdfFile) {
-        formData.append("supplier_quote_pdf", quotePdfFile)
-      }
-      if (itemsData.length > 0) {
-        formData.append("line_items", JSON.stringify(itemsData))
-      }
-
       await submitSupplierQuotationById(activeCompanyId, selectedQuote.id, formData)
       toast.success(`Pricing submitted for quote ${selectedQuote.quote_ref}!`)
       setIsQuoteModalOpen(false)
@@ -313,6 +369,45 @@ export default function SupplierPortalPage() {
       toast.error(err.message || "Failed to submit quote.")
     } finally {
       setIsSubmittingQuote(false)
+    }
+  }
+
+  const handleExportQuoteSheet = async () => {
+    if (!selectedQuote) return
+    try {
+      await exportQuoteLineItemsToExcel(selectedQuote, quoteDrafts)
+      toast.success("Quote items exported. Fill in your prices and upload the sheet back.")
+    } catch (err) {
+      console.error(err)
+      toast.error("Failed to export quote items.")
+    }
+  }
+
+  const handleImportQuoteSheet = async (file: File | null) => {
+    if (!file || !selectedQuote) return
+    try {
+      const imported = await importQuoteLineItemsFromFile(file, selectedQuote.line_items)
+      if (Object.keys(imported).length === 0) {
+        toast.error("No matching line items found in the uploaded sheet.")
+        return
+      }
+      setQuoteDrafts((prev) => {
+        const next = { ...prev }
+        Object.entries(imported).forEach(([id, values]) => {
+          const existing = next[id] || { price: "", discount: "", comment: "", file: null }
+          next[id] = {
+            ...existing,
+            price: values.price !== undefined ? values.price : existing.price,
+            discount: values.discount !== undefined ? values.discount : existing.discount,
+            comment: values.comment !== undefined ? values.comment : existing.comment,
+          }
+        })
+        return next
+      })
+      toast.success(`Imported pricing for ${Object.keys(imported).length} line item(s).`)
+    } catch (err) {
+      console.error(err)
+      toast.error("Failed to import the pricing sheet.")
     }
   }
 
@@ -349,6 +444,7 @@ export default function SupplierPortalPage() {
     formData.append("invoice_number", invoiceNumber.trim())
     formData.append("invoice_date", invoiceDate)
     formData.append("amount", amount.trim())
+    formData.append("vat_amount", (parseFloat(vatAmount) || 0).toString())
     if (description.trim()) {
       formData.append("description", description.trim())
     }
@@ -373,6 +469,7 @@ export default function SupplierPortalPage() {
       // Reset form
       setInvoiceNumber("")
       setAmount("")
+      setVatAmount("")
       setDescription("")
       setSelectedInvoiceFile(null)
       setSelectedPoRef("")
@@ -387,6 +484,25 @@ export default function SupplierPortalPage() {
       toast.error(err.message || "Failed to submit invoice.")
     } finally {
       setIsSubmittingInvoice(false)
+    }
+  }
+
+  const handleSaveInvoiceComment = async () => {
+    if (!activeCompanyId || !selectedInvoice) return
+    setSavingInvoiceComment(true)
+    try {
+      const updated = await updateSupplierInvoiceComment(
+        activeCompanyId,
+        selectedInvoice.id,
+        invoiceCommentDraft
+      )
+      setInvoices((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)))
+      setSelectedInvoice(updated)
+      toast.success("Comment saved.")
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save comment.")
+    } finally {
+      setSavingInvoiceComment(false)
     }
   }
 
@@ -449,22 +565,32 @@ export default function SupplierPortalPage() {
   const approvedRfqCount = quotations.filter((q) => q.status === "Approved").length
 
   // Invoice Filtering & Metrics
-  const filteredInvoices = invoices.filter(
-    (inv) =>
+  const filteredInvoices = invoices.filter((inv) => {
+    const matchesSearch =
       inv.invoice_number.toLowerCase().includes(invoiceSearch.toLowerCase()) ||
-      inv.description.toLowerCase().includes(invoiceSearch.toLowerCase())
-  )
+      inv.description.toLowerCase().includes(invoiceSearch.toLowerCase()) ||
+      (inv.po_reference || "").toLowerCase().includes(invoiceSearch.toLowerCase()) ||
+      (inv.call_off_reference || "").toLowerCase().includes(invoiceSearch.toLowerCase())
+    const matchesStatus =
+      invoiceStatusFilter === "all" ||
+      inv.status.toLowerCase() === invoiceStatusFilter.toLowerCase()
+    return matchesSearch && matchesStatus
+  })
+
+  const invoiceTotalOf = (inv: SupplierInvoice) => {
+    if (inv.total_amount !== undefined && inv.total_amount !== null && inv.total_amount !== "") {
+      return parseFloat(inv.total_amount) || 0
+    }
+    return (parseFloat(inv.amount || "0") || 0) + (parseFloat(inv.vat_amount || "0") || 0)
+  }
 
   const totalInvoiceAmount = invoices.reduce(
-    (sum, inv) => sum + parseFloat(inv.amount || "0"),
+    (sum, inv) => sum + invoiceTotalOf(inv),
     0
   )
-  const approvedInvoiceCount = invoices.filter(
-    (i) => i.status === "approved" || i.status === "paid"
-  ).length
-  const processingInvoiceCount = invoices.filter(
-    (i) => i.status === "submitted" || i.status === "processing"
-  ).length
+  const approvedInvoiceCount = invoices.filter((i) => i.status === "approved").length
+  const rejectedInvoiceCount = invoices.filter((i) => i.status === "rejected").length
+  const paidInvoiceCount = invoices.filter((i) => i.status === "paid").length
 
   if (loading) {
     return (
@@ -475,6 +601,7 @@ export default function SupplierPortalPage() {
   }
 
   const activeCount = companies.filter((c) => c.relationship_status === "active").length
+  const quoteCurrencySymbol = getQuoteCurrencySymbol(selectedQuote)
 
   return (
     <div className="min-h-screen bg-[#070d18] text-white">
@@ -753,8 +880,9 @@ export default function SupplierPortalPage() {
                             const pdfUrl = quote.supplier_quote_pdf
                               ? quote.supplier_quote_pdf.startsWith("http")
                                 ? quote.supplier_quote_pdf
-                                : `${getApiBaseUrl()}${quote.supplier_quote_pdf}`
+                                : getMediaUrl(quote.supplier_quote_pdf)
                               : null
+                            const quoteCurrency = getQuoteCurrencySymbol(quote)
 
                             return (
                               <tr
@@ -811,7 +939,7 @@ export default function SupplierPortalPage() {
 
                                 <td className="py-3.5 text-xs font-semibold text-white">
                                   {Number(quote.quote_total) > 0 ? (
-                                    `£${Number(quote.quote_total).toLocaleString(undefined, {
+                                    `${quoteCurrency}${Number(quote.quote_total).toLocaleString(undefined, {
                                       minimumFractionDigits: 2,
                                     })}`
                                   ) : (
@@ -936,7 +1064,7 @@ export default function SupplierPortalPage() {
                 </div>
 
                 {/* Quick Metrics */}
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
                   <div className="rounded-xl border border-white/10 bg-[#0d1527]/80 p-4">
                     <div className="text-xs text-slate-400">Total Invoices</div>
                     <div className="mt-1 text-2xl font-bold text-white">{invoices.length}</div>
@@ -948,15 +1076,21 @@ export default function SupplierPortalPage() {
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-[#0d1527]/80 p-4">
-                    <div className="text-xs text-slate-400">In Review</div>
-                    <div className="mt-1 text-2xl font-bold text-amber-400">
-                      {processingInvoiceCount}
+                    <div className="text-xs text-slate-400">Approved</div>
+                    <div className="mt-1 text-2xl font-bold text-blue-400">
+                      {approvedInvoiceCount}
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-[#0d1527]/80 p-4">
-                    <div className="text-xs text-slate-400">Approved / Paid</div>
-                    <div className="mt-1 text-2xl font-bold text-blue-400">
-                      {approvedInvoiceCount}
+                    <div className="text-xs text-slate-400">Rejected</div>
+                    <div className="mt-1 text-2xl font-bold text-rose-400">
+                      {rejectedInvoiceCount}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-[#0d1527]/80 p-4">
+                    <div className="text-xs text-slate-400">Paid</div>
+                    <div className="mt-1 text-2xl font-bold text-emerald-300">
+                      {paidInvoiceCount}
                     </div>
                   </div>
                 </div>
@@ -964,13 +1098,35 @@ export default function SupplierPortalPage() {
                 {/* Invoices List Table */}
                 <div className="rounded-2xl border border-white/10 bg-[#0d1527]/90 p-6 shadow-xl backdrop-blur-xl">
                   <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-                      Submitted Invoices
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="mr-2 text-sm font-semibold uppercase tracking-wider text-slate-400">
+                        Submitted Invoices
+                      </div>
+                      {[
+                        { id: "all", label: "All" },
+                        { id: "submitted", label: "Submitted" },
+                        { id: "approved", label: "Approved" },
+                        { id: "rejected", label: "Rejected" },
+                        { id: "paid", label: "Paid" },
+                      ].map((filter) => (
+                        <button
+                          key={filter.id}
+                          type="button"
+                          onClick={() => setInvoiceStatusFilter(filter.id)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                            invoiceStatusFilter === filter.id
+                              ? "bg-blue-600 text-white shadow-sm"
+                              : "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-slate-200"
+                          }`}
+                        >
+                          {filter.label}
+                        </button>
+                      ))}
                     </div>
                     <div className="relative w-full sm:w-64">
                       <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
                       <Input
-                        placeholder="Search invoice #..."
+                        placeholder="Search invoice #, PO, call-off..."
                         value={invoiceSearch}
                         onChange={(e) => setInvoiceSearch(e.target.value)}
                         className="border-white/10 bg-white/5 pl-9 text-xs text-white"
@@ -1009,69 +1165,113 @@ export default function SupplierPortalPage() {
                           <tr className="border-b border-white/10 text-xs text-slate-400">
                             <th className="pb-3 font-semibold">Invoice #</th>
                             <th className="pb-3 font-semibold">PO Reference</th>
+                            <th className="pb-3 font-semibold">Call-Off Ref</th>
                             <th className="pb-3 font-semibold">Invoice Date</th>
                             <th className="pb-3 font-semibold">Description</th>
-                            <th className="pb-3 font-semibold">Amount</th>
+                            <th className="pb-3 text-right font-semibold">Value</th>
+                            <th className="pb-3 text-right font-semibold">VAT</th>
+                            <th className="pb-3 text-right font-semibold">Total Invoice</th>
                             <th className="pb-3 font-semibold">Status</th>
                             <th className="pb-3 font-semibold">Attachment</th>
+                            <th className="pb-3 font-semibold">Comments</th>
                             <th className="pb-3 font-semibold">Submitted On</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
-                          {filteredInvoices.map((inv) => (
-                            <tr key={inv.id} className="transition-colors hover:bg-white/[0.02]">
-                              <td className="py-3.5 font-mono text-xs font-semibold text-white">
-                                {inv.invoice_number}
-                              </td>
-                              <td className="py-3.5 text-xs text-slate-300">
-                                {inv.po_reference || "—"}
-                              </td>
-                              <td className="py-3.5 text-xs text-slate-300">
-                                {new Date(inv.invoice_date).toLocaleDateString()}
-                              </td>
-                              <td className="py-3.5 text-xs text-slate-300 max-w-xs truncate">
-                                {inv.description || "—"}
-                              </td>
-                              <td className="py-3.5 text-xs font-semibold text-white">
-                                £{parseFloat(inv.amount).toLocaleString(undefined, {
-                                  minimumFractionDigits: 2,
-                                })}
-                              </td>
-                              <td className="py-3.5">
-                                <span
-                                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
-                                    inv.status === "approved" || inv.status === "paid"
-                                      ? "bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/30"
-                                      : inv.status === "processing"
-                                      ? "bg-amber-500/10 text-amber-400 ring-1 ring-amber-500/30"
-                                      : inv.status === "rejected"
-                                      ? "bg-rose-500/10 text-rose-400 ring-1 ring-rose-500/30"
-                                      : "bg-blue-500/10 text-blue-400 ring-1 ring-blue-500/30"
-                                  }`}
-                                >
-                                  {inv.status}
-                                </span>
-                              </td>
-                              <td className="py-3.5 text-xs">
-                                {inv.file_url ? (
-                                  <a
-                                    href={inv.file_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 transition-colors"
+                          {filteredInvoices.map((inv) => {
+                            const value = parseFloat(inv.amount || "0") || 0
+                            const vat = parseFloat(inv.vat_amount || "0") || 0
+                            const total = invoiceTotalOf(inv)
+                            const fileUrl = getMediaUrl(inv.file_url)
+                            return (
+                              <tr key={inv.id} className="transition-colors hover:bg-white/[0.02]">
+                                <td className="py-3.5 font-mono text-xs font-semibold text-white">
+                                  <button
+                                    type="button"
+                                    className="text-blue-400 hover:underline"
+                                    onClick={() => {
+                                      setSelectedInvoice(inv)
+                                      setInvoiceCommentDraft(inv.supplier_comments || "")
+                                    }}
                                   >
-                                    <Download className="h-3.5 w-3.5" />
-                                    <span>PDF</span>
-                                  </a>
-                                ) : (
-                                  <span className="text-slate-600">—</span>
-                                )}
-                              </td>
-                              <td className="py-3.5 text-xs text-slate-400">
-                                {new Date(inv.created_at).toLocaleDateString()}
-                              </td>
-                            </tr>
-                          ))}
+                                    {inv.invoice_number}
+                                  </button>
+                                </td>
+                                <td className="py-3.5 text-xs text-slate-300">
+                                  {inv.po_reference || "—"}
+                                </td>
+                                <td className="py-3.5 text-xs font-mono text-slate-300">
+                                  {inv.call_off_reference || "—"}
+                                </td>
+                                <td className="py-3.5 text-xs text-slate-300">
+                                  {new Date(inv.invoice_date).toLocaleDateString()}
+                                </td>
+                                <td className="py-3.5 text-xs text-slate-300 max-w-xs truncate">
+                                  {inv.description || "—"}
+                                </td>
+                                <td className="py-3.5 text-right text-xs font-medium text-slate-200">
+                                  £{value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
+                                <td className="py-3.5 text-right text-xs text-slate-300">
+                                  £{vat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
+                                <td className="py-3.5 text-right text-xs font-semibold text-white">
+                                  £{total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
+                                <td className="py-3.5">
+                                  <span
+                                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
+                                      inv.status === "approved" || inv.status === "paid"
+                                        ? "bg-emerald-500/10 text-emerald-400 ring-1 ring-emerald-500/30"
+                                        : inv.status === "processing"
+                                        ? "bg-amber-500/10 text-amber-400 ring-1 ring-amber-500/30"
+                                        : inv.status === "rejected"
+                                        ? "bg-rose-500/10 text-rose-400 ring-1 ring-rose-500/30"
+                                        : "bg-blue-500/10 text-blue-400 ring-1 ring-blue-500/30"
+                                    }`}
+                                  >
+                                    {inv.status}
+                                  </span>
+                                </td>
+                                <td className="py-3.5 text-xs">
+                                  {fileUrl ? (
+                                    <a
+                                      href={fileUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      download
+                                      className="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300 transition-colors"
+                                    >
+                                      <Download className="h-3.5 w-3.5" />
+                                      <span>Download</span>
+                                    </a>
+                                  ) : (
+                                    <span className="text-slate-600">—</span>
+                                  )}
+                                </td>
+                                <td className="py-3.5 text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedInvoice(inv)
+                                      setInvoiceCommentDraft(inv.supplier_comments || "")
+                                    }}
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition-colors ${
+                                      inv.procurement_comments
+                                        ? "border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
+                                        : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+                                    }`}
+                                  >
+                                    <FileText className="h-3 w-3" />
+                                    {inv.procurement_comments ? "View / Reply" : "Add Comment"}
+                                  </button>
+                                </td>
+                                <td className="py-3.5 text-xs text-slate-400">
+                                  {new Date(inv.created_at).toLocaleDateString()}
+                                </td>
+                              </tr>
+                            )
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -1085,7 +1285,7 @@ export default function SupplierPortalPage() {
 
       {/* Review & Submit Quote Modal */}
       <Dialog open={isQuoteModalOpen} onOpenChange={setIsQuoteModalOpen}>
-        <DialogContent className="max-w-3xl border-white/10 bg-[#0d1527] text-white">
+        <DialogContent className="max-w-6xl border-white/10 bg-[#0d1527] text-white">
           <DialogHeader>
             <div className="flex items-center justify-between">
               <div>
@@ -1093,7 +1293,12 @@ export default function SupplierPortalPage() {
                   <span>RFQ Pricing — {selectedQuote?.quote_ref}</span>
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-400 mt-1">
+                  {selectedQuote?.requesting_company_name && (
+                    <span>Client: <span className="text-white font-medium">{selectedQuote.requesting_company_name}</span> | </span>
+                  )}
                   Project: <span className="text-white font-medium">{selectedQuote?.project_name}</span>
+                  {selectedQuote?.main_folder_name && ` | Folder: ${selectedQuote.main_folder_name}`}
+                  {selectedQuote?.sub_folder_name && ` / ${selectedQuote.sub_folder_name}`}
                   {selectedQuote?.variation_ref && ` | Variation: ${selectedQuote.variation_ref}`}
                 </DialogDescription>
               </div>
@@ -1136,43 +1341,77 @@ export default function SupplierPortalPage() {
           <form onSubmit={handleSubmitQuote} className="space-y-4 pt-1">
             {/* Line Items Pricing Table */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label className="text-xs font-semibold text-slate-300">
                   Quotation Line Items & Unit Pricing
                 </Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleAcceptTargetRates}
-                  className="h-7 border-emerald-500/30 bg-emerald-500/10 text-[11px] font-semibold text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 transition-colors"
-                >
-                  <Check className="mr-1 h-3 w-3" />
-                  Accept All Target Rates
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportQuoteSheet}
+                    className="h-7 border-blue-500/30 bg-blue-500/10 text-[11px] font-semibold text-blue-300 hover:bg-blue-500/20"
+                  >
+                    <FileSpreadsheet className="mr-1 h-3 w-3" />
+                    Export Items
+                  </Button>
+                  <label className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2.5 text-[11px] font-semibold text-indigo-300 transition-colors hover:bg-indigo-500/20">
+                    <UploadCloud className="h-3 w-3" />
+                    Import Filled Sheet
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (f) handleImportQuoteSheet(f)
+                        e.target.value = ""
+                      }}
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleAcceptTargetRates}
+                    className="h-7 border-emerald-500/30 bg-emerald-500/10 text-[11px] font-semibold text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 transition-colors"
+                  >
+                    <Check className="mr-1 h-3 w-3" />
+                    Accept All Target Rates
+                  </Button>
+                </div>
               </div>
-              <div className="max-h-64 overflow-y-auto rounded-xl border border-white/10 bg-white/[0.02]">
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-[#121c33] border-b border-white/10 text-slate-400">
+              <div className="max-h-80 overflow-auto rounded-xl border border-white/10 bg-white/[0.02]">
+                <table className="w-full min-w-[1050px] text-left text-xs">
+                  <thead className="sticky top-0 z-10 bg-[#121c33] border-b border-white/10 text-slate-400">
                     <tr>
                       <th className="p-2.5 font-semibold">Description</th>
                       <th className="p-2.5 font-semibold text-center">Qty</th>
                       <th className="p-2.5 font-semibold text-center">Per</th>
                       <th className="p-2.5 font-semibold text-right">Target Rate</th>
-                      <th className="p-2.5 font-semibold text-right">Your Unit Price (£)</th>
-                      <th className="p-2.5 font-semibold text-right">Line Total (£)</th>
+                      <th className="p-2.5 font-semibold text-right">Your Unit Price ({quoteCurrencySymbol})</th>
+                      <th className="p-2.5 font-semibold text-right">Discount (%)</th>
+                      <th className="p-2.5 font-semibold text-right">Line Total ({quoteCurrencySymbol})</th>
+                      <th className="p-2.5 font-semibold">Comment / Alternative</th>
+                      <th className="p-2.5 font-semibold">Attachment</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
                     {selectedQuote?.line_items?.map((item) => {
-                      const enteredVal = quotePrices[String(item.id)] ?? ""
+                      const id = String(item.id)
+                      const draft = quoteDrafts[id] || { price: "", discount: "", comment: "", file: null }
+                      const enteredVal = draft.price ?? ""
                       const unitPrice = enteredVal !== "" ? parseFloat(enteredVal) || 0 : (item.each || 0)
                       const qty = Number(item.qty) || 1
-                      const discount = Number(item.discount) || 0
+                      const discount =
+                        draft.discount !== "" && draft.discount !== undefined
+                          ? parseFloat(draft.discount) || 0
+                          : Number(item.discount) || 0
                       const lineTotal = qty * unitPrice * (1 - discount / 100)
 
                       return (
-                        <tr key={item.id} className="hover:bg-white/[0.02]">
+                        <tr key={item.id} className="hover:bg-white/[0.02] align-top">
                           <td className="p-2.5 font-medium text-white max-w-xs">
                             <div>{item.description}</div>
                             {item.comments && (
@@ -1184,7 +1423,7 @@ export default function SupplierPortalPage() {
                           <td className="p-2.5 text-center text-slate-300">{item.qty}</td>
                           <td className="p-2.5 text-center text-slate-400">{item.per || "item"}</td>
                           <td className="p-2.5 text-right text-slate-400">
-                            {Number(item.each) > 0 ? `£${Number(item.each).toFixed(2)}` : "—"}
+                            {Number(item.each) > 0 ? `${quoteCurrencySymbol}${Number(item.each).toFixed(2)}` : "—"}
                           </td>
                           <td className="p-2.5 text-right">
                             <Input
@@ -1195,17 +1434,100 @@ export default function SupplierPortalPage() {
                               onChange={(e) => {
                                 const val = e.target.value
                                 if (val === "" || /^\d*\.?\d*$/.test(val)) {
-                                  setQuotePrices((prev) => ({
-                                    ...prev,
-                                    [String(item.id)]: val,
-                                  }))
+                                  updateQuoteDraft(id, { price: val })
                                 }
                               }}
-                              className="h-8 w-28 text-right border-white/10 bg-white/5 font-mono text-xs text-white inline-block"
+                              className="h-8 w-24 text-right border-white/10 bg-white/5 font-mono text-xs text-white inline-block"
+                            />
+                          </td>
+                          <td className="p-2.5 text-right">
+                            <Input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              max="100"
+                              placeholder="0"
+                              value={draft.discount ?? ""}
+                              onChange={(e) => {
+                                const val = e.target.value
+                                if (val === "" || /^\d*\.?\d*$/.test(val)) {
+                                  updateQuoteDraft(id, { discount: val })
+                                }
+                              }}
+                              className="h-8 w-20 text-right border-white/10 bg-white/5 font-mono text-xs text-white inline-block"
                             />
                           </td>
                           <td className="p-2.5 text-right font-mono font-semibold text-white">
-                            £{lineTotal.toFixed(2)}
+                            {quoteCurrencySymbol}{lineTotal.toFixed(2)}
+                          </td>
+                          <td className="p-2.5">
+                            <Textarea
+                              rows={2}
+                              placeholder="Add note / alternative product..."
+                              value={draft.comment ?? ""}
+                              onChange={(e) => updateQuoteDraft(id, { comment: e.target.value })}
+                              className="min-h-[52px] w-44 resize-y border-white/10 bg-white/5 text-[11px] text-white"
+                            />
+                          </td>
+                          <td className="p-2.5">
+                            <div
+                              onDragOver={(e) => {
+                                e.preventDefault()
+                                setDraggingQuoteItemId(id)
+                              }}
+                              onDragLeave={(e) => {
+                                e.preventDefault()
+                                setDraggingQuoteItemId((curr) => (curr === id ? null : curr))
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault()
+                                setDraggingQuoteItemId(null)
+                                const f = e.dataTransfer.files?.[0] || null
+                                if (f) handleQuoteItemFile(id, f)
+                              }}
+                              className={`w-40 space-y-1 rounded-md border border-dashed p-1.5 transition-colors ${
+                                draggingQuoteItemId === id
+                                  ? "border-blue-500 bg-blue-500/10"
+                                  : "border-white/15 bg-white/[0.02]"
+                              }`}
+                            >
+                              <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10">
+                                <UploadCloud className="h-3 w-3" />
+                                {draft.file ? "Change" : "Drop / Attach"}
+                                <input
+                                  type="file"
+                                  accept="image/*,.pdf,application/pdf"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0] || null
+                                    handleQuoteItemFile(id, f)
+                                    e.target.value = ""
+                                  }}
+                                />
+                              </label>
+                              {draft.file && (
+                                <div className="flex items-center justify-between gap-1 text-[10px] text-emerald-300">
+                                  <span className="truncate max-w-[100px]">{draft.file.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateQuoteDraft(id, { file: null })}
+                                    className="text-slate-400 hover:text-rose-400"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              )}
+                              {!draft.file && item.supplier_attachment_url && (
+                                <a
+                                  href={item.supplier_attachment_url.startsWith("http") ? item.supplier_attachment_url : getMediaUrl(item.supplier_attachment_url) || "#"}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
+                                >
+                                  <ExternalLink className="h-3 w-3" /> View uploaded
+                                </a>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       )
@@ -1219,7 +1541,7 @@ export default function SupplierPortalPage() {
             <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-4 py-2.5">
               <span className="text-xs text-slate-400">Total Quoted Value (estimated):</span>
               <span className="text-base font-bold text-emerald-400 font-mono">
-                £{calculateModalTotal().toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {quoteCurrencySymbol}{calculateModalTotal().toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
 
@@ -1293,7 +1615,7 @@ export default function SupplierPortalPage() {
                   ) : (
                     <>
                       <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                      Agree to Target Price (£{calculateTargetTotal().toFixed(2)})
+                      Agree to Target Price ({quoteCurrencySymbol}{calculateTargetTotal().toFixed(2)})
                     </>
                   )}
                 </Button>
@@ -1461,7 +1783,7 @@ export default function SupplierPortalPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label className="text-xs text-slate-300">Invoice Date *</Label>
                 <Input
@@ -1474,7 +1796,7 @@ export default function SupplierPortalPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs text-slate-300">Amount (£) *</Label>
+                <Label className="text-xs text-slate-300">Value (Net) (£) *</Label>
                 <Input
                   required
                   type="number"
@@ -1485,6 +1807,28 @@ export default function SupplierPortalPage() {
                   className="border-white/10 bg-white/5 text-white"
                 />
               </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">VAT (£)</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={vatAmount}
+                  onChange={(e) => setVatAmount(e.target.value)}
+                  className="border-white/10 bg-white/5 text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2">
+              <span className="text-xs text-slate-400">Total Invoice</span>
+              <span className="text-sm font-bold text-emerald-400">
+                £{((parseFloat(amount) || 0) + (parseFloat(vatAmount) || 0)).toLocaleString(undefined, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </span>
             </div>
 
             <div className="space-y-1.5">
@@ -1500,16 +1844,59 @@ export default function SupplierPortalPage() {
 
             <div className="space-y-1.5">
               <Label className="text-xs text-slate-300">Invoice File (PDF or Document)</Label>
-              <Input
-                type="file"
-                accept=".pdf,.png,.jpg,.jpeg"
-                onChange={(e) => {
-                  if (e.target.files && e.target.files[0]) {
-                    setSelectedInvoiceFile(e.target.files[0])
-                  }
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setIsDraggingInvoiceFile(true)
                 }}
-                className="border-white/10 bg-white/5 text-xs text-slate-400 file:bg-blue-600 file:text-white file:border-0 file:rounded-md file:mr-3 file:px-2 file:py-1 file:text-xs hover:file:bg-blue-500"
-              />
+                onDragLeave={(e) => {
+                  e.preventDefault()
+                  setIsDraggingInvoiceFile(false)
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setIsDraggingInvoiceFile(false)
+                  const f = e.dataTransfer.files?.[0]
+                  if (f) setSelectedInvoiceFile(f)
+                }}
+                className={`flex min-h-[110px] flex-col items-center justify-center rounded-lg border-2 border-dashed p-4 text-center transition-colors ${
+                  isDraggingInvoiceFile
+                    ? "border-blue-500 bg-blue-500/10"
+                    : "border-white/15 bg-white/[0.02] hover:border-blue-500/50"
+                }`}
+              >
+                <UploadCloud className="mb-2 h-6 w-6 text-slate-400" />
+                <p className="text-xs font-medium text-slate-200">
+                  Drag and drop your invoice file here
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400">or</p>
+                <label className="mt-2 inline-flex cursor-pointer items-center rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-300 hover:bg-blue-500/20">
+                  Choose File
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        setSelectedInvoiceFile(e.target.files[0])
+                      }
+                    }}
+                  />
+                </label>
+                {selectedInvoiceFile && (
+                  <div className="mt-3 flex items-center gap-2 text-xs text-emerald-300">
+                    <FileText className="h-3.5 w-3.5" />
+                    <span className="max-w-[220px] truncate">{selectedInvoiceFile.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedInvoiceFile(null)}
+                      className="text-slate-400 hover:text-rose-400"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex justify-end gap-2.5 pt-3">
@@ -1538,6 +1925,136 @@ export default function SupplierPortalPage() {
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Invoice Detail & Comments Dialog */}
+      <Dialog
+        open={Boolean(selectedInvoice)}
+        onOpenChange={(open) => !open && setSelectedInvoice(null)}
+      >
+        <DialogContent className="max-w-xl border-white/10 bg-[#0d1527] text-white">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">
+              Invoice {selectedInvoice?.invoice_number}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-400">
+              View invoice details, download attachments and communicate with {activeCompanyName}.
+            </DialogDescription>
+          </DialogHeader>
+          {selectedInvoice && (() => {
+            const value = parseFloat(selectedInvoice.amount || "0") || 0
+            const vat = parseFloat(selectedInvoice.vat_amount || "0") || 0
+            const total = invoiceTotalOf(selectedInvoice)
+            const fileUrl = getMediaUrl(selectedInvoice.file_url)
+            return (
+              <div className="space-y-4 pt-1">
+                <div className="rounded-lg border border-white/10 bg-white/[0.03] p-4 text-xs space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Status</span>
+                    <span className="font-semibold capitalize text-slate-100">{selectedInvoice.status}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Invoice Date</span>
+                    <span className="text-slate-200">{new Date(selectedInvoice.invoice_date).toLocaleDateString()}</span>
+                  </div>
+                  {selectedInvoice.po_reference && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">PO Reference</span>
+                      <span className="font-mono text-slate-200">{selectedInvoice.po_reference}</span>
+                    </div>
+                  )}
+                  {selectedInvoice.call_off_reference && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Call-Off Reference</span>
+                      <span className="font-mono text-slate-200">{selectedInvoice.call_off_reference}</span>
+                    </div>
+                  )}
+                  <div className="border-t border-white/10 pt-2 space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Value</span>
+                      <span className="text-slate-200">£{value.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">VAT</span>
+                      <span className="text-slate-200">£{vat.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between font-semibold">
+                      <span className="text-slate-300">Total Invoice</span>
+                      <span className="text-emerald-400">£{total.toFixed(2)}</span>
+                    </div>
+                  </div>
+                  {selectedInvoice.description && (
+                    <div className="border-t border-white/10 pt-2">
+                      <div className="text-slate-400">Description</div>
+                      <div className="mt-0.5 text-slate-200">{selectedInvoice.description}</div>
+                    </div>
+                  )}
+                  {fileUrl && (
+                    <div className="border-t border-white/10 pt-2">
+                      <a
+                        href={fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download
+                        className="inline-flex items-center gap-1.5 font-semibold text-blue-400 hover:underline"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Download Invoice Attachment
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {selectedInvoice.procurement_comments && (
+                  <div
+                    className={`rounded-lg border p-3 text-xs ${
+                      selectedInvoice.status === "rejected"
+                        ? "border-rose-500/30 bg-rose-500/10"
+                        : "border-amber-500/30 bg-amber-500/10"
+                    }`}
+                  >
+                    <div className={`font-semibold ${selectedInvoice.status === "rejected" ? "text-rose-300" : "text-amber-300"}`}>
+                      {selectedInvoice.status === "rejected" ? "Rejection Reason / Procurement Comment" : "Procurement Comment"}
+                    </div>
+                    <div className="mt-1 whitespace-pre-wrap text-slate-200">
+                      {selectedInvoice.procurement_comments}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-slate-300">Your Comment to Procurement</Label>
+                  <Textarea
+                    rows={3}
+                    placeholder="Add a comment or reply to procurement..."
+                    value={invoiceCommentDraft}
+                    onChange={(e) => setInvoiceCommentDraft(e.target.value)}
+                    className="border-white/10 bg-white/5 text-xs text-white"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-white/10 pt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSelectedInvoice(null)}
+                    className="border-white/10 bg-transparent text-xs text-slate-200 hover:bg-white/5"
+                  >
+                    Close
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleSaveInvoiceComment}
+                    disabled={savingInvoiceComment}
+                    className="bg-blue-600 text-xs font-semibold text-white hover:bg-blue-500"
+                  >
+                    {savingInvoiceComment ? "Saving..." : "Save Comment"}
+                  </Button>
+                </div>
+              </div>
+            )
+          })()}
         </DialogContent>
       </Dialog>
     </div>
