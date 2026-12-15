@@ -34,7 +34,10 @@ import {
 
 import { SubfolderModal } from "@/app/(dashboard)/labour-target/subfolder-modal"
 import { AssignFolderModal } from "@/app/(dashboard)/labour-target/assign-folder-modal"
-import type { SubfolderAssignment } from "@/lib/api/project-admin"
+import {
+  updateProjectFolders,
+  type SubfolderAssignment,
+} from "@/lib/api/project-admin"
 import type {
   FolderType,
   ModalState,
@@ -666,37 +669,47 @@ export default function DynamicFolderTable() {
     setAssignModalOpen(true)
   }, [folders])
 
-  const onAssignConfirm = useCallback((newAssignments: SubfolderAssignment[]) => {
-    if (!assignTarget) return
+  const onAssignConfirm = useCallback(async (newAssignments: SubfolderAssignment[]) => {
+    if (!assignTarget || !projectId) return
 
-    setFolders((prev) =>
-      prev.map((f) => {
-        if (f.id === assignTarget.folderId) {
-          if (assignTarget.subfolderId) {
-            // Assign to single subfolder
-            return {
-              ...f,
-              subfolders: f.subfolders.map((s) =>
-                s.id === assignTarget.subfolderId
-                  ? { ...s, assignments: newAssignments }
-                  : s
-              ),
-            }
-          } else {
-            // Assign to ALL subfolders
-            return {
-              ...f,
-              subfolders: f.subfolders.map((s) => ({
-                ...s,
-                assignments: newAssignments,
-              })),
-            }
+    const previousFolders = folders
+    const newFolders = folders.map((f) => {
+      if (f.id === assignTarget.folderId) {
+        if (assignTarget.subfolderId) {
+          // Assign to single subfolder
+          return {
+            ...f,
+            subfolders: f.subfolders.map((s) =>
+              s.id === assignTarget.subfolderId
+                ? { ...s, assignments: newAssignments }
+                : s
+            ),
+          }
+        } else {
+          // Assign to ALL subfolders
+          return {
+            ...f,
+            subfolders: f.subfolders.map((s) => ({
+              ...s,
+              assignments: newAssignments,
+            })),
           }
         }
-        return f
-      })
-    )
-  }, [assignTarget])
+      }
+      return f
+    })
+
+    setFolders(newFolders)
+    try {
+      // Persist immediately so assignments work without needing "Save progress".
+      await updateProjectFolders(projectId, newFolders as any)
+      toast.success("Assignments saved successfully.")
+    } catch (err) {
+      console.error("Failed to save folder assignments", err)
+      setFolders(previousFolders)
+      toast.error("Failed to save folder assignments.")
+    }
+  }, [assignTarget, folders, projectId])
 
   const saveSubfolder = useCallback(
     (folderId: string, subfolderId: string, rows: Row[], assignments?: any[]) => {

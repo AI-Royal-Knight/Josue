@@ -262,7 +262,11 @@ export default function DynamicFolderTable() {
       .then((data) => {
         setProjects(data)
         if (data.length > 0 && !selectedProjectId) {
-          setSelectedProjectId(data[0].id)
+          // Prefer a project that actually has folders so the table is not blank.
+          const firstWithFolders = data.find(
+            (p) => Array.isArray(p.folders) && p.folders.length > 0
+          )
+          setSelectedProjectId((firstWithFolders || data[0]).id)
         }
       })
       .catch(() => {
