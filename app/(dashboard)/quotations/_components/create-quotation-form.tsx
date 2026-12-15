@@ -53,8 +53,6 @@ const VARIATION_REFS = [
   "VAR-012",
 ]
 
-const MAX_EMAILS = 5
-
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
 function generateQuoteRef() {
@@ -73,6 +71,7 @@ export type LineItem = {
   per: string
   each: string
   comments: string
+  attachment?: File | null
 }
 
 export function makeRow(): LineItem {
@@ -84,6 +83,7 @@ export function makeRow(): LineItem {
     per: "",
     each: "",
     comments: "",
+    attachment: null,
   }
 }
 
@@ -240,6 +240,7 @@ export default function CreateQuotationForm({
   const [projects, setProjects] = useState<ProcurementProject[]>([])
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>("")
+  const [selectedSuppliers, setSelectedSuppliers] = useState<any[]>([])
   const [manualSupplierName, setManualSupplierName] = useState<string>("")
 
   useEffect(() => {
@@ -280,15 +281,43 @@ export default function CreateQuotationForm({
   const [supplierEmails, setSupplierEmails] = useState<string[]>([""])
 
   const addEmail = () => {
-    if (supplierEmails.length < MAX_EMAILS) {
-      setSupplierEmails((prev) => [...prev, ""])
-    }
+    setSupplierEmails((prev) => [...prev, ""])
   }
   const removeEmail = (idx: number) => {
     setSupplierEmails((prev) => prev.filter((_, i) => i !== idx))
   }
   const updateEmail = (idx: number, val: string) => {
     setSupplierEmails((prev) => prev.map((e, i) => (i === idx ? val : e)))
+  }
+  const addRegisteredSupplier = (id: string) => {
+    const found = suppliers.find((s) => String(s.id) === id)
+    if (!found) return
+    setSelectedSuppliers((prev) =>
+      prev.some((s) => String(s.id) === String(found.id)) ? prev : [...prev, found]
+    )
+    const supplierEmailsToAdd = [
+      found.supplier?.email,
+      ...(found.supplier?.additional_emails || []),
+    ].filter(Boolean) as string[]
+    setSupplierEmails((prev) => {
+      const next = [...prev]
+      supplierEmailsToAdd.forEach((email) => {
+        if (!next.some((e) => e.trim().toLowerCase() === email.toLowerCase())) {
+          const emptyIdx = next.findIndex((e) => e.trim() === "")
+          if (emptyIdx >= 0) next[emptyIdx] = email
+          else next.push(email)
+        }
+      })
+      return next
+    })
+    if (!manualSupplierName) {
+      const name = found.supplier?.company_name || ""
+      setManualSupplierName(name)
+      setValue("supplierName", name)
+    }
+  }
+  const removeRegisteredSupplier = (id: string) => {
+    setSelectedSuppliers((prev) => prev.filter((s) => String(s.id) !== String(id)))
   }
 
   // ── Line items ──
@@ -310,14 +339,42 @@ export default function CreateQuotationForm({
       setSubmitError(null)
 
       const validEmails = supplierEmails.map(e => e.trim()).filter(Boolean)
-      const hasSupplierId = Boolean(data.supplier && data.supplier !== "unregistered" && data.supplier !== "")
+      const registeredEmailSet = new Set<string>()
+      const recipients: { supplierId: string | null; supplierName: string; email: string }[] = []
+      selectedSuppliers.forEach((s) => {
+        const emails = [
+          s.supplier?.email,
+          ...(s.supplier?.additional_emails || []),
+        ].filter(Boolean) as string[]
+        emails.forEach((email) => {
+          const key = email.trim().toLowerCase()
+          if (registeredEmailSet.has(key)) return
+          registeredEmailSet.add(key)
+          recipients.push({
+            supplierId: String(s.id),
+            supplierName: s.supplier?.company_name || "",
+            email: email.trim(),
+          })
+        })
+      })
+      validEmails.forEach((email) => {
+        const key = email.toLowerCase()
+        if (registeredEmailSet.has(key)) return
+        registeredEmailSet.add(key)
+        recipients.push({
+          supplierId: null,
+          supplierName: manualSupplierName.trim(),
+          email,
+        })
+      })
 
-      if (!hasSupplierId && validEmails.length === 0) {
-        setSubmitError("Please enter at least one supplier email address to request a quotation.")
+      if (recipients.length === 0) {
+        setSubmitError("Please add a registered supplier or at least one supplier email address to request a quotation.")
         return
       }
 
-      const computedTotal = lineItems.reduce((acc, row) => {
+      const filteredLineItems = lineItems.filter(item => item.description.trim() !== "")
+      const computedTotal = filteredLineItems.reduce((acc, row) => {
         const qty = parseFloat(row.qty) || 0
         const each = parseFloat(row.each) || 0
         const discount = parseFloat(row.discount) || 0
@@ -333,42 +390,52 @@ export default function CreateQuotationForm({
         formattedDate = format(new Date(), "yyyy-MM-dd")
       }
 
-      const derivedSupplierName =
-        manualSupplierName.trim() ||
-        (validEmails[0]
-          ? validEmails[0].split("@")[0].replace(/[._-]/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())
-          : "Unregistered Supplier")
+      const linePayload = filteredLineItems.map(item => ({
+        description: item.description,
+        qty: Number(item.qty) || 1,
+        discount: Number(item.discount) || 0,
+        per: item.per,
+        each: Number(item.each) || 0,
+        comments: item.comments
+      }))
+      const lineFiles: Record<number, File> = {}
+      filteredLineItems.forEach((item, idx) => {
+        if (item.attachment) lineFiles[idx] = item.attachment
+      })
 
-      const payload = {
-        quote_total: computedTotal,
-        project: data.project,
-        supplier: hasSupplierId ? data.supplier : null,
-        supplier_name: derivedSupplierName,
-        supplier_email: validEmails.join(", ") || undefined,
-        date_of_quote: formattedDate,
-        main_folder: mainFolder || undefined,
-        sub_folder: subFolder || undefined,
-        variation_ref: variationRef || undefined,
-        // quote_ref will be auto-generated by the backend
-        line_items: lineItems
-          .filter(item => item.description.trim() !== "")
-          .map(item => ({
-            description: item.description,
-            qty: Number(item.qty) || 1,
-            discount: Number(item.discount) || 0,
-            per: item.per,
-            each: Number(item.each) || 0,
-            comments: item.comments
-          }))
+      let lastPayload: any = null
+      for (const recipient of recipients) {
+        const derivedSupplierName =
+          recipient.supplierName ||
+          manualSupplierName.trim() ||
+          recipient.email
+            .split("@")[0]
+            .replace(/[._-]/g, " ")
+            .replace(/\b\w/g, (l) => l.toUpperCase())
+
+        const payload = {
+          quote_total: computedTotal,
+          project: data.project,
+          supplier: recipient.supplierId,
+          supplier_name: derivedSupplierName,
+          supplier_email: recipient.email,
+          date_of_quote: formattedDate,
+          main_folder: mainFolder || undefined,
+          sub_folder: subFolder || undefined,
+          variation_ref: variationRef || undefined,
+          line_items: linePayload,
+          _line_files: Object.keys(lineFiles).length > 0 ? lineFiles : undefined,
+        }
+        await createQuotation(payload as any)
+        lastPayload = payload
       }
-      console.log("Creating quotation:", payload)
-      await createQuotation(payload as any)
-      onSuccess?.(payload as any)
+      onSuccess?.(lastPayload)
       reset()
       setMainFolder("")
       setSubFolder("")
       setVariationRef("")
       setSelectedSupplierId("")
+      setSelectedSuppliers([])
       setManualSupplierName("")
       setSupplierEmails([""])
       setLineItems([
@@ -570,30 +637,25 @@ export default function CreateQuotationForm({
               <Select
                 value={selectedSupplierId}
                 onValueChange={(v) => {
-                  setSelectedSupplierId(v)
                   if (v === "unregistered") {
-                    setValue("supplier", "")
-                  } else {
-                    setValue("supplier", v)
-                    const found = suppliers.find((s) => String(s.id) === v)
-                    if (found) {
-                      const name = found.supplier?.company_name || ""
-                      setManualSupplierName(name)
-                      setValue("supplierName", name)
-                      if (found.supplier?.email) {
-                        setSupplierEmails([found.supplier.email])
-                      }
-                    }
+                    setSelectedSupplierId("")
+                    return
                   }
+                  setSelectedSupplierId("")
+                  addRegisteredSupplier(v)
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select supplier (optional)" />
+                  <SelectValue placeholder="+ Add registered supplier" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="unregistered">— None / Enter Manually Below —</SelectItem>
                   {suppliers.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>
+                    <SelectItem
+                      key={s.id}
+                      value={String(s.id)}
+                      disabled={selectedSuppliers.some((sel) => String(sel.id) === String(s.id))}
+                    >
                       {s.supplier.company_name}
                     </SelectItem>
                   ))}
@@ -602,6 +664,25 @@ export default function CreateQuotationForm({
             ) : (
               <div className="flex h-9 items-center rounded-md border border-input bg-muted/40 px-3 text-xs text-muted-foreground">
                 No registered suppliers — enter supplier email below
+              </div>
+            )}
+            {selectedSuppliers.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {selectedSuppliers.map((s) => (
+                  <span
+                    key={s.id}
+                    className="inline-flex items-center gap-1 rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[11px] text-blue-300"
+                  >
+                    {s.supplier?.company_name || "Supplier"}
+                    <button
+                      type="button"
+                      onClick={() => removeRegisteredSupplier(s.id)}
+                      className="text-blue-300 hover:text-white"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </span>
+                ))}
               </div>
             )}
             {errors.supplier && <ErrorMessage message={errors.supplier.message} />}
@@ -631,20 +712,15 @@ export default function CreateQuotationForm({
         <div className="flex items-center justify-between">
           <FieldLabel>
             Supplier Email Address(es) <span className="text-xs text-amber-400 font-normal">*</span>
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              (up to {MAX_EMAILS} emails)
-            </span>
           </FieldLabel>
-          {supplierEmails.length < MAX_EMAILS && (
-            <button
-              type="button"
-              onClick={addEmail}
-              className="flex items-center gap-1 text-xs text-primary hover:underline"
-            >
-              <Plus className="size-3.5" />
-              Add another email
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={addEmail}
+            className="flex items-center gap-1 text-xs text-primary hover:underline"
+          >
+            <Plus className="size-3.5" />
+            Add another email
+          </button>
         </div>
         <FieldContent>
           <div className="space-y-2">

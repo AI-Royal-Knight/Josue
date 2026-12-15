@@ -92,7 +92,9 @@ export default function SupplierInvoicesPage() {
 
   const handleOpenProcessDialog = (inv: ProcurementSupplierInvoice) => {
     setSelectedInvoice(inv)
-    setEditStatus(inv.status)
+    setEditStatus(
+      inv.status === "approved" || inv.status === "rejected" ? inv.status : ""
+    )
     setEditComments(inv.procurement_comments || "")
   }
 
@@ -483,11 +485,8 @@ export default function SupplierInvoicesPage() {
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="submitted">Submitted</SelectItem>
-                    <SelectItem value="processing">Processing</SelectItem>
                     <SelectItem value="approved">Approved</SelectItem>
                     <SelectItem value="rejected">Rejected</SelectItem>
-                    <SelectItem value="paid">Paid</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

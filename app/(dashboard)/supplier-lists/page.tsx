@@ -197,7 +197,12 @@ export default function SupplierListsPage() {
         id: cs.id,
         no: String(i + 1).padStart(2, "0"),
         supplierName: cs.supplier?.company_name || "Supplier",
-        email: cs.supplier?.email || "—",
+        email: [
+          cs.supplier?.email,
+          ...(cs.supplier?.additional_emails || []),
+        ]
+          .filter(Boolean)
+          .join(", ") || "—",
         status: cs.status,
         creditLimit: `£${credit.toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
         eomPaymentTerms: `${cs.eom_payment_terms} days`,

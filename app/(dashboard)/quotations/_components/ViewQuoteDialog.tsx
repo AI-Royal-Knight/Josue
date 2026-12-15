@@ -16,6 +16,7 @@ import { getApiBaseUrl } from "@/lib/api/client"
 type ApprovalStatus = "Approved" | "Rejected" | "Pending"
 
 export type QuotePreviewData = {
+    id?: string
     quotesRef: string
     project: string
     mainFolder: string
@@ -23,13 +24,16 @@ export type QuotePreviewData = {
     variationRef: string
     supplierName: string
     supplierEmailAddress: string
+    dateOfQuote?: string
     dateOfQuoteApproved: string
     quoteTotal: string
-    poCreated: boolean
-    datePoWasCreated: string
+    poCreated?: boolean
+    datePoWasCreated?: string
     approveQuotesStatus: ApprovalStatus
     quoteApprovalReasons: string
     procurementComments: string
+    requestingCompanyName?: string
+    projectCurrency?: string
     lineItems?: any[]
     history?: any[]
 }
@@ -113,12 +117,19 @@ type Props = {
     open: boolean
     onOpenChange: (open: boolean) => void
     quote: QuotePreviewData | null
+    onSendToAnotherEmail?: (quoteId: string) => void
 }
 
-export default function ViewQuoteDialog({ open, onOpenChange, quote }: Props) {
+export default function ViewQuoteDialog({ open, onOpenChange, quote, onSendToAnotherEmail }: Props) {
     if (!quote) return null
 
     const [showPdf, setShowPdf] = useState(false)
+    const currencySymbol =
+        quote.projectCurrency === "USD" || quote.projectCurrency === "$"
+            ? "$"
+            : quote.projectCurrency === "EUR" || quote.projectCurrency === "€"
+            ? "€"
+            : "£"
 
     const getPdf = useCallback(() => {
         if (!quote) throw new Error("No quote data")
@@ -183,7 +194,7 @@ export default function ViewQuoteDialog({ open, onOpenChange, quote }: Props) {
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[640px] flex flex-col max-h-[90vh] overflow-hidden">
+            <DialogContent className="sm:max-w-[920px] flex flex-col max-h-[90vh] overflow-hidden">
                 <DialogHeader className="shrink-0">
                     <DialogTitle className="flex items-center gap-3">
                         <FileText className="size-5 text-blue-400" />
@@ -206,18 +217,21 @@ export default function ViewQuoteDialog({ open, onOpenChange, quote }: Props) {
 
                         <div className="my-4 h-px bg-white/10" />
 
-                        {/* Details grid */}
+                        {/* Details grid — mirrors the Create Quotation form layout */}
                         <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+                            <DetailItem label="Quote Ref" value={quote.quotesRef} />
+                            <DetailItem label="Date" value={quote.dateOfQuote || quote.dateOfQuoteApproved || "-"} />
+                            <DetailItem label="Client Company" value={quote.requestingCompanyName || "-"} />
+                            <DetailItem label="Project" value={quote.project || "-"} />
                             <DetailItem label="Main Folder" value={quote.mainFolder || "-"} />
                             <DetailItem label="Sub Folder" value={quote.subFolder || "-"} />
                             <DetailItem label="Variation Ref" value={quote.variationRef || "-"} />
-                            <DetailItem label="Date Approved" value={quote.dateOfQuoteApproved || "-"} />
-                            <DetailItem label="Supplier" value={quote.supplierName} />
-                            <DetailItem label="Email" value={quote.supplierEmailAddress} />
-                            {quote.poCreated && (
-                                <DetailItem label="PO Created" value={quote.datePoWasCreated || "Yes"} />
-                            )}
+                            <DetailItem label="Supplier / Company Name" value={quote.supplierName} />
+                            <div className="col-span-2">
+                                <DetailItem label="Supplier Email Address(es)" value={quote.supplierEmailAddress || "-"} />
+                            </div>
                             <DetailItem label="Approval Reasons" value={quote.quoteApprovalReasons || "-"} />
+                            <DetailItem label="Status" value={quote.approveQuotesStatus} />
                             <div className="col-span-2">
                                 <DetailItem label="Procurement Comments" value={quote.procurementComments || "-"} />
                             </div>
@@ -229,36 +243,69 @@ export default function ViewQuoteDialog({ open, onOpenChange, quote }: Props) {
                         {quote.lineItems && quote.lineItems.length > 0 && (
                             <div className="mb-4">
                                 <h4 className="text-xs font-semibold tracking-wide text-slate-400 uppercase mb-3">Line Items</h4>
-                                <div className="rounded-md border border-white/10 overflow-hidden">
-                                    <table className="w-full text-left text-xs text-slate-300">
+                                <div className="rounded-md border border-white/10 overflow-x-auto">
+                                    <table className="w-full min-w-[860px] text-left text-xs text-slate-300">
                                         <thead className="bg-slate-800/50">
                                             <tr>
-                                                <th className="px-3 py-2 font-medium">Description</th>
-                                                <th className="px-3 py-2 font-medium text-right">Qty</th>
-                                                <th className="px-3 py-2 font-medium text-right">Supplier Price</th>
-                                                <th className="px-3 py-2 font-medium text-right">Discount</th>
-                                                <th className="px-3 py-2 font-medium">Supplier Comment</th>
+                                                <th className="px-2 py-2 font-medium">Description</th>
+                                                <th className="px-2 py-2 font-medium text-right">Qty</th>
+                                                <th className="px-2 py-2 font-medium text-right">Discount %</th>
+                                                <th className="px-2 py-2 font-medium text-center">Per</th>
+                                                <th className="px-2 py-2 font-medium text-right">Target Rate</th>
+                                                <th className="px-2 py-2 font-medium text-right">Supplier Price</th>
+                                                <th className="px-2 py-2 font-medium text-right">Line Total</th>
+                                                <th className="px-2 py-2 font-medium">Comments / Data Sheets</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-white/10">
-                                            {quote.lineItems.map((item, idx) => (
+                                            {quote.lineItems.map((item, idx) => {
+                                                const qty = Number(item.qty) || 1
+                                                const price = item.supplier_price !== null && item.supplier_price !== undefined && item.supplier_price !== "" ? Number(item.supplier_price) : Number(item.each) || 0
+                                                const discount = Number(item.discount) || 0
+                                                const lineTotal = qty * price * (1 - discount / 100)
+                                                const procUrl = item.procurement_attachment_url
+                                                const supUrl = item.supplier_attachment_url
+                                                return (
                                                 <tr key={idx} className="hover:bg-slate-800/30 align-top">
-                                                    <td className="px-3 py-2">{item.description}</td>
-                                                    <td className="px-3 py-2 text-right">{item.qty} {item.per || ''}</td>
-                                                    <td className="px-3 py-2 text-right">
-                                                        {item.supplier_price ? `£${Number(item.supplier_price).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : "-"}
+                                                    <td className="px-2 py-2">{item.description}</td>
+                                                    <td className="px-2 py-2 text-right">{item.qty}</td>
+                                                    <td className="px-2 py-2 text-right">{Number(item.discount || 0) > 0 ? `${Number(item.discount)}%` : "-"}</td>
+                                                    <td className="px-2 py-2 text-center">{item.per || "-"}</td>
+                                                    <td className="px-2 py-2 text-right">{Number(item.each) > 0 ? `${currencySymbol}${Number(item.each).toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "-"}</td>
+                                                    <td className="px-2 py-2 text-right">
+                                                        {item.supplier_price !== null && item.supplier_price !== undefined && item.supplier_price !== ""
+                                                            ? `${currencySymbol}${Number(item.supplier_price).toLocaleString("en-GB", { minimumFractionDigits: 2 })}`
+                                                            : "-"}
                                                     </td>
-                                                    <td className="px-3 py-2 text-right">{Number(item.discount || 0) > 0 ? `${Number(item.discount)}%` : "-"}</td>
-                                                    <td className="px-3 py-2">
-                                                        {item.supplier_comment || "-"}
-                                                        {item.supplier_attachment_url && (
-                                                            <a href={item.supplier_attachment_url.startsWith("http") ? item.supplier_attachment_url : `${getApiBaseUrl().replace("/api/v1", "")}${item.supplier_attachment_url}`} target="_blank" rel="noreferrer" className="mt-1 block text-[11px] text-blue-400 hover:underline">
-                                                                View attachment
-                                                            </a>
+                                                    <td className="px-2 py-2 text-right font-medium text-emerald-400">
+                                                        {price > 0 ? `${currencySymbol}${lineTotal.toLocaleString("en-GB", { minimumFractionDigits: 2 })}` : "-"}
+                                                    </td>
+                                                    <td className="px-2 py-2 space-y-1">
+                                                        {(item.comments || item.supplier_comment) && (
+                                                            <div className="space-y-0.5">
+                                                                {item.comments && (
+                                                                    <div><span className="text-slate-500">Procurement:</span> {item.comments}</div>
+                                                                )}
+                                                                {item.supplier_comment && (
+                                                                    <div><span className="text-slate-500">Supplier:</span> {item.supplier_comment}</div>
+                                                                )}
+                                                            </div>
                                                         )}
+                                                        <div className="flex flex-col gap-0.5">
+                                                            {procUrl && (
+                                                                <a href={procUrl.startsWith("http") ? procUrl : `${getApiBaseUrl().replace("/api/v1", "")}${procUrl}`} target="_blank" rel="noreferrer" className="text-[11px] text-blue-400 hover:underline">
+                                                                    Procurement data sheet
+                                                                </a>
+                                                            )}
+                                                            {supUrl && (
+                                                                <a href={supUrl.startsWith("http") ? supUrl : `${getApiBaseUrl().replace("/api/v1", "")}${supUrl}`} target="_blank" rel="noreferrer" className="text-[11px] text-emerald-400 hover:underline">
+                                                                    Supplier data sheet
+                                                                </a>
+                                                            )}
+                                                        </div>
                                                     </td>
                                                 </tr>
-                                            ))}
+                                            )})}
                                         </tbody>
                                     </table>
                                 </div>
@@ -277,7 +324,7 @@ export default function ViewQuoteDialog({ open, onOpenChange, quote }: Props) {
                         </div>
                     </div>
 
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         <Button
                             variant="outline"
                             onClick={() => setShowPdf(true)}
@@ -294,6 +341,15 @@ export default function ViewQuoteDialog({ open, onOpenChange, quote }: Props) {
                             <Download className="size-4" />
                             Download (.doc)
                         </Button>
+                        {onSendToAnotherEmail && quote.id && (
+                            <Button
+                                variant="outline"
+                                onClick={() => onSendToAnotherEmail(String(quote.id))}
+                                className="flex-1 border-blue-500/30 bg-blue-500/10 text-xs font-semibold text-blue-300 hover:bg-blue-500/20 hover:text-blue-200"
+                            >
+                                Send to Another Email
+                            </Button>
+                        )}
                     </div>
 
                     {/* History Section */}

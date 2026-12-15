@@ -28,7 +28,9 @@ import {
 } from "@/components/ui/dialog"
 import {
   getSupplierCompanies,
+  getSupplierProfile,
   updateSupplierCompanyRelationship,
+  updateSupplierProfile,
   type SupplierCompanyRelationship,
 } from "@/lib/api/suppliers"
 import { useAuthStore } from "@/lib/auth-store"
@@ -46,6 +48,45 @@ export default function SupplierCompaniesPage() {
   const [termsDraft, setTermsDraft] = useState("")
   const [creditDraft, setCreditDraft] = useState("")
   const [savingTerms, setSavingTerms] = useState(false)
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false)
+  const [primaryEmail, setPrimaryEmail] = useState("")
+  const [additionalEmails, setAdditionalEmails] = useState<string[]>([""])
+  const [savingEmails, setSavingEmails] = useState(false)
+
+  const openEmailDialog = async () => {
+    setEmailDialogOpen(true)
+    try {
+      const profile = await getSupplierProfile()
+      setPrimaryEmail(profile.email || "")
+      setAdditionalEmails(
+        profile.additional_emails && profile.additional_emails.length > 0
+          ? profile.additional_emails
+          : [""]
+      )
+    } catch {
+      setAdditionalEmails([""])
+    }
+  }
+
+  const handleSaveEmails = async () => {
+    const cleaned = additionalEmails.map((e) => e.trim()).filter(Boolean)
+    setSavingEmails(true)
+    try {
+      const updated = await updateSupplierProfile({ additional_emails: cleaned })
+      setPrimaryEmail(updated.email || primaryEmail)
+      setAdditionalEmails(
+        updated.additional_emails && updated.additional_emails.length > 0
+          ? updated.additional_emails
+          : [""]
+      )
+      toast.success("Contact emails updated.")
+      setEmailDialogOpen(false)
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update contact emails.")
+    } finally {
+      setSavingEmails(false)
+    }
+  }
 
   const openTermsDialog = (company: SupplierCompanyRelationship) => {
     setEditingCompany(company)
@@ -155,14 +196,23 @@ export default function SupplierCompaniesPage() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-5xl px-6 py-12">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight text-white">
-            Select Client Company
-          </h1>
-          <p className="mt-2 text-sm text-slate-400">
-            Choose which company you wish to view or submit invoices for. Your session and billing
-            records will be scoped to the selected company.
-          </p>
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-white">
+              Select Client Company
+            </h1>
+            <p className="mt-2 text-sm text-slate-400">
+              Choose which company you wish to view or submit invoices for. Your session and billing
+              records will be scoped to the selected company.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={openEmailDialog}
+            className="border-white/10 bg-white/5 text-xs text-slate-200 hover:bg-white/10 hover:text-white"
+          >
+            Manage Contact Emails
+          </Button>
         </div>
 
         {loading ? (
@@ -344,6 +394,83 @@ export default function SupplierCompaniesPage() {
               className="bg-blue-600 text-xs font-semibold text-white hover:bg-blue-500"
             >
               {savingTerms ? "Saving..." : "Save Changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Manage contact emails dialog */}
+      <Dialog open={emailDialogOpen} onOpenChange={setEmailDialogOpen}>
+        <DialogContent className="max-w-md border-white/10 bg-[#0d1527] text-white">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">Contact Emails</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400">
+              Add additional email addresses to your supplier account for quotations and notifications.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-slate-300">Primary Email</Label>
+              <Input
+                value={primaryEmail}
+                readOnly
+                className="border-white/10 bg-white/5 text-slate-300"
+              />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs text-slate-300">Additional Emails</Label>
+                <button
+                  type="button"
+                  onClick={() => setAdditionalEmails((prev) => [...prev, ""])}
+                  className="text-xs text-blue-400 hover:underline"
+                >
+                  + Add another email
+                </button>
+              </div>
+              {additionalEmails.map((email, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <Input
+                    type="email"
+                    placeholder="additional@company.com"
+                    value={email}
+                    onChange={(e) =>
+                      setAdditionalEmails((prev) =>
+                        prev.map((v, i) => (i === idx ? e.target.value : v))
+                      )
+                    }
+                    className="border-white/10 bg-white/5 text-white"
+                  />
+                  {additionalEmails.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAdditionalEmails((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="text-slate-400 hover:text-rose-400"
+                    >
+                      <XCircle className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEmailDialogOpen(false)}
+              disabled={savingEmails}
+              className="border-white/10 bg-transparent text-xs text-slate-200 hover:bg-white/5"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveEmails}
+              disabled={savingEmails}
+              className="bg-blue-600 text-xs font-semibold text-white hover:bg-blue-500"
+            >
+              {savingEmails ? "Saving..." : "Save Emails"}
             </Button>
           </DialogFooter>
         </DialogContent>

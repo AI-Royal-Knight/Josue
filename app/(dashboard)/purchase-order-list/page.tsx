@@ -7,6 +7,7 @@ import type { ColDef } from "ag-grid-community"
 import { AgTable } from "@/components/common/AgTable"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import TableStat from "@/components/common/table-stat"
 import SelectProject from "@/components/shared/select-project"
 import {
@@ -41,7 +42,7 @@ import {
 } from "lucide-react"
 import { useRoleStore } from "@/lib/role-store"
 import { ExportCsvButton } from "@/components/common/export-csv-button"
-import { getQuotations, patchQuotation, ProcurementProject, createQuotation, approveQuotation, toggleQuotationSignature, type QuotationLineItem } from "@/lib/api/quotations"
+import { getQuotations, patchQuotation, ProcurementProject, createQuotation, createQuotationPO, toggleQuotationSignature, type QuotationLineItem } from "@/lib/api/quotations"
 import { getApprovalConfigs, type ApprovalConfigurationData } from "@/lib/api/project-admin"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "sonner"
@@ -72,6 +73,7 @@ type PurchaseOrderRow = {
   quoteTotal: string
   createPo: string
   datePOCreated: string
+  isPoCreated?: boolean
   sendReminder: string
   procurementComments: string
   requestToReQuote: string
@@ -343,6 +345,7 @@ function CreatePODialog({
   const [sourceFile, setSourceFile] = useState("")
   const [sourceFileUrl, setSourceFileUrl] = useState("")
   const [parsedData, setParsedData] = useState<ParsedPOData | null>(null)
+  const [supplierEmails, setSupplierEmails] = useState<string[]>([""])
   const [generatingPdf, setGeneratingPdf] = useState(false)
   const [creatingPo, setCreatingPo] = useState(false)
   const [form, setForm] = useState<POFormData>({
@@ -380,7 +383,24 @@ function CreatePODialog({
     try {
       const extracted = await parsePDFQuote(droppedFile)
       const { _parsed, ...formFields } = extracted as POFormData & { _parsed?: ParsedPOData }
-      setForm(prev => ({ ...formFields, project: prev.project }))
+      if (formFields.supplierEmail) {
+        setSupplierEmails([formFields.supplierEmail])
+      }
+      let computedTotal = parseFloat(String(formFields.quoteTotal || "").replace(/[^0-9.-]+/g, "")) || 0
+      if (_parsed && _parsed.line_items && _parsed.line_items.length > 0) {
+        const fromLines = _parsed.line_items.reduce((sum, li) => {
+          const qty = parseFloat(String(li.quantity || "").replace(/[^0-9.-]+/g, "")) || 0
+          const each = parseFloat(String(li.unit_price || "").replace(/[^0-9.-]+/g, "")) || 0
+          const disc = parseFloat(String(li.discount || "").replace(/[^0-9.-]+/g, "")) || 0
+          return sum + qty * each * (1 - disc / 100)
+        }, 0)
+        if (fromLines > 0) computedTotal = fromLines
+      }
+      setForm(prev => ({
+        ...formFields,
+        project: prev.project,
+        quoteTotal: `£${computedTotal.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      }))
       if (_parsed) setParsedData(_parsed)
       setSourceFile(droppedFile.name)
       setSourceFileUrl(URL.createObjectURL(droppedFile))
@@ -433,29 +453,36 @@ function CreatePODialog({
 
     try {
       setCreatingPo(true)
+      const validEmails = supplierEmails.map((e) => e.trim()).filter(Boolean)
+      const lineItemsPayload = parsedData?.line_items.map((li) => {
+        const qty = parseFloat(li.quantity.replace(/[^0-9.-]+/g, "")) || 0
+        const discount = parseFloat(li.discount.replace(/[^0-9.-]+/g, "")) || 0
+        const each = parseFloat(li.unit_price.replace(/[^0-9.-]+/g, "")) || 0
+        return {
+          description: li.description,
+          qty: Number(qty.toFixed(2)),
+          discount: Number(discount.toFixed(2)),
+          per: "EA",
+          each: Number(each.toFixed(2)),
+          comments: ""
+        }
+      }) || []
+      const computedTotal =
+        lineItemsPayload.reduce((sum, li) => sum + li.qty * li.each * (1 - li.discount / 100), 0) ||
+        parseFloat(String(form.quoteTotal || "").replace(/[^0-9.-]+/g, "")) ||
+        0
       const quotation = await createQuotation({
         project: selectedProject.id,
         main_folder: mainFolderId,
         sub_folder: subFolderId,
         variation_ref: form.variationRef,
         supplier_name: form.supplierName,
-        supplier_email: form.supplierEmail,
-        quote_total: parseFloat(form.quoteTotal.replace(/[^0-9.-]+/g, "")) || 0,
-        status: "Pending",
+        supplier_email: validEmails.join(", "),
+        quote_total: computedTotal,
+        status: "Approved",
+        fully_approved: true,
         po_created: true,
-        line_items: parsedData?.line_items.map((li) => {
-          const qty = parseFloat(li.quantity.replace(/[^0-9.-]+/g, "")) || 0
-          const discount = parseFloat(li.discount.replace(/[^0-9.-]+/g, "")) || 0
-          const each = parseFloat(li.unit_price.replace(/[^0-9.-]+/g, "")) || 0
-          return {
-            description: li.description,
-            qty: Number(qty.toFixed(2)),
-            discount: Number(discount.toFixed(2)),
-            per: "EA",
-            each: Number(each.toFixed(2)),
-            comments: ""
-          }
-        }) || []
+        line_items: lineItemsPayload,
       } as any) // as any since we pass supplier_name to the backend to resolve
 
       // Upload the source PDF file
@@ -659,17 +686,53 @@ function CreatePODialog({
                   "e.g. BuildMat Ltd",
                   true
                 )}
-                {field(
-                  "Supplier Email",
-                  "supplierEmail",
-                  "e.g. sales@supplier.com",
-                  true
-                )}
+                <div className="flex flex-col gap-1 col-span-2">
+                  <div className="flex items-center justify-between">
+                    <label>Supplier Email Address(es)</label>
+                    <button
+                      type="button"
+                      onClick={() => setSupplierEmails((prev) => [...prev, ""])}
+                      className="text-[11px] text-blue-400 hover:underline"
+                    >
+                      + Add another email
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {supplierEmails.map((email, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <Input
+                          type="email"
+                          placeholder="e.g. sales@supplier.com"
+                          value={email}
+                          onChange={(e) =>
+                            setSupplierEmails((prev) =>
+                              prev.map((v, i) => (i === idx ? e.target.value : v))
+                            )
+                          }
+                        />
+                        {supplierEmails.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSupplierEmails((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-slate-400 hover:text-rose-400"
+                          >
+                            <XIcon className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
                 <div className="flex flex-col gap-1 col-span-2">
                   <label>Project</label>
                   <Input value={form.project} readOnly className="bg-[#0e1a30] text-slate-400 cursor-not-allowed" />
                 </div>
-                {field("Quote Total", "quoteTotal", "e.g. £45,000.00", true)}
+                <div className="flex flex-col gap-1 col-span-2">
+                  <label>Calculated Quote Total (from extracted line items)</label>
+                  <Input value={form.quoteTotal} readOnly className="bg-[#0e1a30] text-emerald-400 cursor-not-allowed font-semibold" />
+                </div>
                 <div className="flex flex-col gap-1">
                   <label>Main Folder</label>
                   <Select value={form.mainFolder} onValueChange={(val) => setForm(prev => ({ ...prev, mainFolder: val, subFolder: "" }))}>
@@ -826,25 +889,40 @@ export default function Page() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [viewPO, setViewPO] = useState<POPreviewData | null>(null)
   
-  const [approveConfirmOpen, setApproveConfirmOpen] = useState(false)
-  const [pendingApprovalId, setPendingApprovalId] = useState<string | null>(null)
-  
+  const [convertRow, setConvertRow] = useState<PurchaseOrderRow | null>(null)
+  const [convertComments, setConvertComments] = useState("")
+  const [convertEmails, setConvertEmails] = useState<string[]>([""])
+  const [converting, setConverting] = useState(false)
   const [config, setConfig] = useState<ApprovalConfigurationData | null>(null)
   const [pendingToggle, setPendingToggle] = useState<PendingToggle | null>(null)
   const [submittingToggle, setSubmittingToggle] = useState(false)
 
-  const handleApprovePO = async () => {
-    if (!pendingApprovalId) return
+  const openConvertDialog = (row: PurchaseOrderRow) => {
+    setConvertRow(row)
+    setConvertComments(row.procurementComments && row.procurementComments !== "—" ? row.procurementComments : "")
+    setConvertEmails([""])
+  }
+
+  const handleConvertToPO = async () => {
+    if (!convertRow) return
+    setConverting(true)
     try {
-      setLoading(true)
-      await approveQuotation(pendingApprovalId)
-      await fetchData() // refresh
-    } catch (err) {
-      console.error(err)
+      const validEmails = convertEmails.map((e) => e.trim()).filter(Boolean)
+      await createQuotationPO(convertRow.id, {
+        comments: convertComments,
+        additional_emails: validEmails,
+      })
+      toast.success(
+        `Purchase Order created for ${convertRow.quotationRef} and sent to the supplier.`
+      )
+      await fetchData()
+      setConvertRow(null)
+      setConvertComments("")
+      setConvertEmails([""])
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to create Purchase Order.")
     } finally {
-      setLoading(false)
-      setApproveConfirmOpen(false)
-      setPendingApprovalId(null)
+      setConverting(false)
     }
   }
   const [selectedProject, setSelectedProject] = useState<ProcurementProject | null>(null)
@@ -933,7 +1011,9 @@ export default function Page() {
     try {
       setLoading(true)
       const res = await getQuotations()
-      const mapped: PurchaseOrderRow[] = res.map((q, index) => ({
+      // Only approved quotations belong on the Purchase Order List.
+      const approved = res.filter((q) => q.status === "Approved")
+      const mapped: PurchaseOrderRow[] = approved.map((q, index) => ({
         id: q.id,
         no: String(index + 1),
         quotationRef: q.quote_ref || "",
@@ -946,6 +1026,7 @@ export default function Page() {
         dateOfQuoteApproved: q.date_of_quote || "",
         quoteTotal: `£${q.quote_total}`,
         createPo: q.po_created ? "PO Created" : "Create PO",
+        isPoCreated: Boolean(q.po_created),
         datePOCreated: q.date_po_created || "-",
         sendReminder: "Reminder",
         procurementComments: q.procurement_comments || "",
@@ -1162,33 +1243,42 @@ export default function Page() {
         ) : null,
     },
     {
-      headerName: "Action",
+      headerName: "Create PO",
       field: "id",
+      minWidth: 170,
       cellRenderer: (params: { data?: PurchaseOrderRow }) => {
-        if (!params.data) return null
-        
-        // If it's already approved, just show text or nothing
-        if (params.data.approvalQuotation === "Approved") {
-          return <span className="text-emerald-400 text-xs font-medium">Approved</span>
-        }
-        
-        // Show Approve button for any unapproved Purchase Order
+        const row = params.data
+        if (!row) return null
+        const created = Boolean(row.isPoCreated)
         return (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 px-2 text-xs"
-            onClick={(e) => {
-              e.stopPropagation()
-              setPendingApprovalId(params.data!.id)
-              setApproveConfirmOpen(true)
-            }}
-          >
-            Approve
-          </Button>
+          <div className="flex items-center gap-2">
+            <Switch
+              checked={created}
+              disabled={!isProcurement || created}
+              title={
+                created
+                  ? "Purchase Order already created"
+                  : isProcurement
+                  ? "Convert this approved quotation into a Purchase Order"
+                  : "Only procurement can create a Purchase Order"
+              }
+              onCheckedChange={(next) => {
+                if (next && !created) openConvertDialog(row)
+              }}
+            />
+            <span
+              className={
+                created
+                  ? "text-xs font-medium text-emerald-400"
+                  : "text-xs font-medium text-slate-400"
+              }
+            >
+              {created ? "PO Created" : "Create PO"}
+            </span>
+          </div>
         )
-      }
-    }
+      },
+    },
   ]
 
   const handleCreated = (row: PurchaseOrderRow) => {
@@ -1303,30 +1393,84 @@ export default function Page() {
         />
       )}
 
-      {/* Approval Confirmation */}
-      <AlertDialog open={approveConfirmOpen} onOpenChange={setApproveConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Approve Purchase Order?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will approve the Purchase Order and send its line items to the Call Off List. This action cannot be easily undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault()
-                handleApprovePO()
-              }}
-              disabled={loading}
-              className="bg-blue-600 hover:bg-blue-700"
+      {/* Convert approved quotation to Purchase Order */}
+      <Dialog open={Boolean(convertRow)} onOpenChange={(open) => !open && !converting && setConvertRow(null)}>
+        <DialogContent className="max-w-lg border-white/10 bg-[#0d1527] text-white">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">Create Purchase Order</DialogTitle>
+            <DialogDescription className="text-xs text-slate-400">
+              Convert approved quotation <span className="font-semibold text-slate-200">{convertRow?.quotationRef}</span> into a Purchase Order. The supplier will receive the Purchase Order PDF by email.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <label className="text-xs text-slate-300">Comments on Purchase Order</label>
+              <Textarea
+                rows={3}
+                placeholder="Add comments to include with the Purchase Order..."
+                value={convertComments}
+                onChange={(e) => setConvertComments(e.target.value)}
+                className="border-white/10 bg-white/5 text-xs text-white"
+              />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs text-slate-300">Additional Email Addresses</label>
+                <button
+                  type="button"
+                  onClick={() => setConvertEmails((prev) => [...prev, ""])}
+                  className="text-[11px] text-blue-400 hover:underline"
+                >
+                  + Add another email
+                </button>
+              </div>
+              {convertEmails.map((email, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <Input
+                    type="email"
+                    placeholder="additional@example.com"
+                    value={email}
+                    onChange={(e) =>
+                      setConvertEmails((prev) =>
+                        prev.map((v, i) => (i === idx ? e.target.value : v))
+                      )
+                    }
+                    className="border-white/10 bg-white/5 text-xs text-white"
+                  />
+                  {convertEmails.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConvertEmails((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="text-slate-400 hover:text-rose-400"
+                    >
+                      <XIcon className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConvertRow(null)}
+              disabled={converting}
+              className="border-white/10 bg-transparent text-xs text-slate-200 hover:bg-white/5"
             >
-              {loading ? "Approving..." : "Yes, Approve PO"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleConvertToPO}
+              disabled={converting}
+              className="bg-blue-600 text-xs font-semibold text-white hover:bg-blue-500"
+            >
+              {converting ? "Creating PO..." : "Create Purchase Order"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

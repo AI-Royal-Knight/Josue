@@ -49,6 +49,8 @@ export type CallOffOrderLine = {
   unitPriceNum: number
   qtyRemaining: number
   expectedDelivery: string
+  expectedDeliveryInput: string
+  comments: string
   orderQty: number
 }
 

@@ -432,6 +432,16 @@ export default function SupplierQuotePage() {
                           {item.comments && (
                             <div className="mt-0.5 text-[11px] text-slate-400">{item.comments}</div>
                           )}
+                          {item.procurement_attachment_url && (
+                            <a
+                              href={item.procurement_attachment_url.startsWith("http") ? item.procurement_attachment_url : getMediaUrl(item.procurement_attachment_url) || "#"}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-1 inline-flex items-center gap-1 text-[11px] text-blue-400 hover:underline"
+                            >
+                              <ExternalLink className="h-3 w-3" /> Procurement data sheet
+                            </a>
+                          )}
                         </td>
                         <td className="p-3 text-center text-slate-300">{item.qty}</td>
                         <td className="p-3 text-center text-slate-400">{item.per || "Each"}</td>

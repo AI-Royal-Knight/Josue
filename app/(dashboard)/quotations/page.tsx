@@ -5,6 +5,7 @@ import type { ColDef } from "ag-grid-community"
 import { BellRing, CheckCircle2, FileText, Plus, RotateCcw, Loader2 } from "lucide-react"
 import { AgTable } from "@/components/common/AgTable"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogContent,
@@ -28,11 +29,11 @@ import TableStat from "@/components/common/table-stat"
 import SelectProject from "@/components/shared/select-project"
 import {
   approveQuotation,
-  createQuotationPO,
   getQuotations,
   patchQuotation,
   remindQuotation,
   requestRequote,
+  sendQuotationToEmail,
 } from "@/lib/api/quotations"
 import { getMediaUrl } from "@/lib/api/client"
 import { toast } from "sonner"
@@ -45,11 +46,14 @@ type QuotationRow = {
   no: number
   quotesRef: string
   project: string
+  requestingCompanyName?: string
+  projectCurrency?: string
   mainFolder: string
   subFolder: string
   variationRef: string
   supplierName: string
   supplierEmailAddress: string
+  dateOfQuote?: string
   dateOfQuoteApproved: string
   quoteTotal: string
   poCreated: boolean
@@ -64,7 +68,6 @@ type QuotationRow = {
 
 type PendingAction =
   | { type: "approve" | "reject"; row: QuotationRow }
-  | { type: "createPO"; row: QuotationRow }
 
 export default function Page() {
   const [selectedProject, setSelectedProject] = useState<string>("")
@@ -76,6 +79,9 @@ export default function Page() {
   const [newQuoteOpen, setNewQuoteOpen] = useState(false)
   const [remindingId, setRemindingId] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
+  const [sendEmailQuoteId, setSendEmailQuoteId] = useState<string | null>(null)
+  const [sendEmailValue, setSendEmailValue] = useState("")
+  const [sendEmailSending, setSendEmailSending] = useState(false)
 
   const role = useRoleStore((s) => s.role)
   const isProcurement = role === "procurement_department"
@@ -101,7 +107,10 @@ export default function Page() {
         variationRef: q.variation_ref || "-",
         supplierName: q.supplier_name || "Unregistered Supplier",
         supplierEmailAddress: q.supplier_email || "-",
+        dateOfQuote: q.date_of_quote || "-",
         dateOfQuoteApproved: q.status === "Approved" ? q.date_of_quote : "-",
+        requestingCompanyName: q.requesting_company_name || "",
+        projectCurrency: q.project_currency || "GBP",
         quoteTotal: `£${Number(q.quote_total).toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
         poCreated: q.po_created,
         datePoWasCreated: q.date_po_created || "-",
@@ -158,13 +167,10 @@ export default function Page() {
     try {
       if (pending.type === "approve") {
         await approveQuotation(String(row.id))
-        toast.success("Quotation approved and Purchase Order created.")
+        toast.success("Quotation approved. The supplier has been notified.")
       } else if (pending.type === "reject") {
         await patchQuotation(String(row.id), { status: "Rejected" })
         toast.success("Quotation rejected.")
-      } else if (pending.type === "createPO") {
-        await createQuotationPO(String(row.id))
-        toast.success("Purchase Order created and emailed to the supplier.")
       }
       await fetchQuotations(selectedProject)
     } catch (err: unknown) {
@@ -186,6 +192,27 @@ export default function Page() {
       toast.error(err instanceof Error ? err.message : "Failed to send reminder.")
     } finally {
       setRemindingId(null)
+    }
+  }
+
+  const handleSendToAnotherEmail = async () => {
+    if (!sendEmailQuoteId) return
+    const email = sendEmailValue.trim()
+    if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+      toast.error("Please enter a valid email address.")
+      return
+    }
+    setSendEmailSending(true)
+    try {
+      await sendQuotationToEmail(sendEmailQuoteId, { email })
+      toast.success(`Quotation request sent to ${email}.`)
+      setSendEmailQuoteId(null)
+      setSendEmailValue("")
+      await fetchQuotations(selectedProject)
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to send quotation request.")
+    } finally {
+      setSendEmailSending(false)
     }
   }
 
@@ -275,10 +302,22 @@ export default function Page() {
           return <span className="text-amber-400 font-medium text-sm">Pending</span>
         }
 
+        const hasResponse = Boolean(
+          row.supplierQuotePdf ||
+            row.lineItems?.some(
+              (item: any) =>
+                item.supplier_price !== null &&
+                item.supplier_price !== undefined &&
+                item.supplier_price !== ""
+            )
+        )
+
         return (
           <div className="flex gap-1">
             <Button
-              className="h-7 rounded-none bg-emerald-600 px-2 text-xs text-white hover:bg-emerald-500"
+              className="h-7 rounded-none bg-emerald-600 px-2 text-xs text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!hasResponse}
+              title={hasResponse ? "Approve this quotation" : "Cannot approve until the supplier submits a quotation"}
               onClick={() => setPending({ type: "approve", row })}
             >
               Approve
@@ -298,56 +337,6 @@ export default function Page() {
       field: "quoteApprovalReasons",
       minWidth: 220,
     },
-    // ── Create PO ───────────────────────────────────────────────────────────
-    {
-      headerName: "Create PO",
-      field: "poCreated",
-      minWidth: 160,
-      cellRenderer: (params: { data?: QuotationRow }) => {
-        const row = params.data
-        if (!row) return null
-
-        if (row.poCreated) {
-          // Green badge — PO already created
-          return (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1 text-xs font-medium text-white">
-              <CheckCircle2 className="size-3" /> PO Created
-            </span>
-          )
-        }
-
-        if (!isProcurement) {
-          return (
-            <Button
-              disabled
-              title="Only procurement department can create."
-              className="h-7 rounded-none bg-slate-800 px-3 text-xs text-slate-500 cursor-not-allowed"
-            >
-              <FileText className="size-3.5" />
-              Create PO
-            </Button>
-          )
-        }
-
-        const canCreate = row.approveQuotesStatus === "Approved"
-        return (
-          <Button
-            disabled={!canCreate}
-            title={
-              canCreate
-                ? "Create a PO from this quote"
-                : "Quote must be approved first"
-            }
-            className="h-7 rounded-none bg-[#3467df] px-3 text-xs text-white hover:bg-[#2d59c2] disabled:cursor-not-allowed disabled:opacity-40"
-            onClick={() => canCreate && setPending({ type: "createPO", row })}
-          >
-            <FileText className="size-3.5" />
-            Create PO
-          </Button>
-        )
-      },
-    },
-    { headerName: "Date PO Created", field: "datePoWasCreated", minWidth: 160 },
     {
       headerName: "Send Reminder",
       sortable: false,
@@ -410,7 +399,7 @@ export default function Page() {
     ? {
       approve: {
         title: "Approve this quote?",
-        description: `Approving "${pending.row.quotesRef}" will approve the quotation, create the Purchase Order and email it to the supplier.`,
+        description: `Approving "${pending.row.quotesRef}" will approve the quotation and notify the supplier. You can convert it to a Purchase Order from the Purchase Order List.`,
         confirm: "Approve",
         confirmClass: "",
       },
@@ -419,12 +408,6 @@ export default function Page() {
         description: `Rejecting "${pending.row.quotesRef}" cannot be undone.`,
         confirm: "Reject",
         confirmClass: "bg-red-600 hover:bg-red-500",
-      },
-      createPO: {
-        title: "Create Purchase Order?",
-        description: `This will create a PO from quote "${pending.row.quotesRef}" and add it to the Purchase Order List.`,
-        confirm: "Create PO",
-        confirmClass: "bg-[#3467df] hover:bg-[#2d59c2]",
       },
     }[pending.type]
     : null
@@ -539,7 +522,46 @@ export default function Page() {
         open={!!viewQuote}
         onOpenChange={(open) => !open && setViewQuote(null)}
         quote={viewQuote}
+        onSendToAnotherEmail={(quoteId) => {
+          setSendEmailQuoteId(quoteId)
+          setSendEmailValue("")
+          setViewQuote(null)
+        }}
       />
+
+      {/* Send quotation request to another email */}
+      <Dialog open={Boolean(sendEmailQuoteId)} onOpenChange={(open) => !open && setSendEmailQuoteId(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Send Quote Request to Another Email</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-xs text-muted-foreground">
+              This creates a new quotation request for the same scope and sends it to the email below.
+            </p>
+            <Input
+              type="email"
+              placeholder="supplier@example.com"
+              value={sendEmailValue}
+              onChange={(e) => setSendEmailValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  handleSendToAnotherEmail()
+                }
+              }}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setSendEmailQuoteId(null)} disabled={sendEmailSending}>
+              Cancel
+            </Button>
+            <Button onClick={handleSendToAnotherEmail} disabled={sendEmailSending}>
+              {sendEmailSending ? "Sending..." : "Send Quote Request"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <ReQuoteDialog
         open={!!reQuoteTarget}
         onOpenChange={(open) => !open && setReQuoteTarget(null)}

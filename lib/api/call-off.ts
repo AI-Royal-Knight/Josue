@@ -7,6 +7,7 @@ export interface CallOffHistoryEntryAPI {
   qty: string
   price: string
   expected_delivery_date: string | null
+  comments?: string | null
   call_off_by_name: string | null
   approve_by_name: string | null
 }
@@ -49,7 +50,7 @@ export const toggleCallOffManagementApproval = async (id: string, approved: bool
 
 export const createCallOff = async (
   id: string,
-  payload: { qty: number; price: number; expected_delivery_date?: string; call_off_ref?: string }
+  payload: { qty: number; price: number; expected_delivery_date?: string; comments?: string; call_off_ref?: string }
 ): Promise<CallOffLineItemAPI> => {
   return apiRequest<CallOffLineItemAPI>(`/procurement/call-offs/${id}/create_call_off/`, {
     method: "POST",

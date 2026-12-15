@@ -4,7 +4,9 @@ import { LineItem, makeRow } from "./create-quotation-form"
 import { Plus, Trash2, FileSpreadsheet } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
-const COL_KEYS: (keyof Omit<LineItem, "id">)[] = [
+type LineKey = Exclude<keyof Omit<LineItem, "id">, "attachment">
+
+const COL_KEYS: LineKey[] = [
   "description",
   "qty",
   "discount",
@@ -13,32 +15,32 @@ const COL_KEYS: (keyof Omit<LineItem, "id">)[] = [
   "comments",
 ]
 
-const COL_HEADERS: Record<keyof Omit<LineItem, "id">, string> = {
+const COL_HEADERS: Record<LineKey, string> = {
   description: "Description",
   qty: "QTY",
-  discount: "Discount",
+  discount: "Discount %",
   per: "Per",
-  each: "Each",
-  comments: "Comments",
+  each: "Target Rate",
+  comments: "Comments / Notes",
 }
 
-const COL_PLACEHOLDERS: Record<keyof Omit<LineItem, "id">, string> = {
+const COL_PLACEHOLDERS: Record<LineKey, string> = {
   description: "Paste from Excel sheet",
   qty: "QTY",
   discount: "0.00",
   per: "Unit",
   each: "0.00",
-  comments: "Supplier comments",
+  comments: "Line comments / notes",
 }
 
-const NUMERIC_COLS = new Set<keyof Omit<LineItem, "id">>([
+const NUMERIC_COLS = new Set<LineKey>([
   "qty",
   "discount",
   "each",
 ])
 
 // Fallback positional column mapping for Excel files without headers
-const POSITIONAL_COL_MAP: (keyof Omit<LineItem, "id">)[] = [
+const POSITIONAL_COL_MAP: LineKey[] = [
   "description",
   "qty",
   "discount",
@@ -103,7 +105,7 @@ export function LineItemTable({
           const headerKeys = Object.keys(json[0])
 
           // Try to match Excel column headers to our field keys
-          const headerMap = new Map<number, keyof Omit<LineItem, "id">>()
+          const headerMap = new Map<number, LineKey>()
 
           // Check if the first row has meaningful headers by trying to match
           const headerMatched = headerKeys.some(
@@ -189,7 +191,7 @@ export function LineItemTable({
   )
 
   const updateCell = useCallback(
-    (id: string, key: keyof Omit<LineItem, "id">, value: string) => {
+    (id: string, key: LineKey, value: string) => {
       onChange(items.map((r) => (r.id === id ? { ...r, [key]: value } : r)))
     },
     [items, onChange]
@@ -319,6 +321,10 @@ export function LineItemTable({
                   {COL_HEADERS[key]}
                 </th>
               ))}
+              {/* Attachment col */}
+              <th className="px-3 text-left text-xs font-medium tracking-wide text-slate-400 uppercase">
+                Attachment
+              </th>
               {/* Total Value col */}
               <th className="px-3 text-right text-xs font-medium tracking-wide text-slate-400 uppercase">
                 Total Value
@@ -359,6 +365,38 @@ export function LineItemTable({
                       />
                     </td>
                   ))}
+                  {/* Per-line attachment */}
+                  <td className="px-2 py-2 align-top">
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10">
+                      <FileSpreadsheet className="size-3" />
+                      {row.attachment ? "Change" : "Attach"}
+                      <input
+                        type="file"
+                        accept="image/*,.pdf,application/pdf"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] || null
+                          if (f) {
+                            const ok =
+                              f.type.startsWith("image/") ||
+                              f.type === "application/pdf" ||
+                              /\.(pdf|jpe?g|png|webp|gif|bmp|heic|svg)$/i.test(f.name)
+                            if (!ok) {
+                              e.target.value = ""
+                              return
+                            }
+                          }
+                          onChange(items.map((r) => (r.id === row.id ? { ...r, attachment: f } : r)))
+                          e.target.value = ""
+                        }}
+                      />
+                    </label>
+                    {row.attachment && (
+                      <div className="mt-1 max-w-[110px] truncate text-[10px] text-emerald-400" title={row.attachment.name}>
+                        {row.attachment.name}
+                      </div>
+                    )}
+                  </td>
                   {/* Computed total value */}
                   <td className="px-3 py-2 text-right text-sm text-slate-300 tabular-nums">
                     {hasValue ? (
@@ -388,7 +426,7 @@ export function LineItemTable({
           <tfoot>
             <tr className="border-t border-white/10 bg-white/5">
               <td
-                colSpan={COL_KEYS.length}
+                colSpan={COL_KEYS.length + 1}
                 className="px-3 py-2 text-right text-xs font-semibold tracking-wide text-slate-400 uppercase"
               >
                 TOTAL

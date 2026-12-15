@@ -12,6 +12,8 @@ export interface QuotationLineItem {
   supplier_comment?: string | null
   supplier_attachment?: string | null
   supplier_attachment_url?: string | null
+  procurement_attachment?: string | null
+  procurement_attachment_url?: string | null
 }
 
 export interface QuotationHistory {
@@ -89,10 +91,32 @@ export const getQuotations = async (projectId?: string): Promise<Quotation[]> =>
   return apiRequest<Quotation[]>(url)
 }
 
-export const createQuotation = async (payload: Partial<Quotation>): Promise<Quotation> => {
+export const createQuotation = async (
+  payload: Partial<Quotation> & { _line_files?: Record<number, File> }
+): Promise<Quotation> => {
+  const { _line_files, ...rest } = payload
+  const lineFiles = _line_files || {}
+  if (Object.keys(lineFiles).length > 0) {
+    const fd = new FormData()
+    Object.entries(rest).forEach(([key, value]) => {
+      if (value === undefined || value === null) return
+      if (key === "line_items") {
+        fd.append(key, JSON.stringify(value))
+      } else {
+        fd.append(key, String(value))
+      }
+    })
+    Object.entries(lineFiles).forEach(([idx, file]) => {
+      if (file) fd.append(`line_file_${idx}`, file)
+    })
+    return apiRequest<Quotation>("/procurement/quotations/", {
+      method: "POST",
+      body: fd,
+    })
+  }
   return apiRequest<Quotation>("/procurement/quotations/", {
     method: "POST",
-    body: payload,
+    body: rest,
   })
 }
 
@@ -144,9 +168,23 @@ export const approveQuotation = async (id: string): Promise<Quotation> => {
   })
 }
 
-export const createQuotationPO = async (id: string): Promise<Quotation> => {
+export const createQuotationPO = async (
+  id: string,
+  payload?: { comments?: string; additional_emails?: string[] }
+): Promise<Quotation> => {
   return apiRequest<Quotation>(`/procurement/quotations/${id}/create_po/`, {
     method: "POST",
+    body: payload || {},
+  })
+}
+
+export const sendQuotationToEmail = async (
+  id: string,
+  payload: { email: string; supplier_name?: string }
+): Promise<Quotation> => {
+  return apiRequest<Quotation>(`/procurement/quotations/${id}/send-to-email/`, {
+    method: "POST",
+    body: payload,
   })
 }
 

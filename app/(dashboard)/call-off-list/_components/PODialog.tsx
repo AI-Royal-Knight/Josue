@@ -18,6 +18,8 @@ type Props = {
   dialogState: PODialogState | null
   onOpenChange: (open: boolean) => void
   onUpdateOrderQty: (callOffRef: string, qty: number) => void
+  onUpdateExpectedDelivery: (callOffRef: string, value: string) => void
+  onUpdateComments: (callOffRef: string, value: string) => void
   onSendClick: () => void
   hasOrder: boolean
   orderTotal: number
@@ -27,13 +29,15 @@ export default function PODialog({
   dialogState,
   onOpenChange,
   onUpdateOrderQty,
+  onUpdateExpectedDelivery,
+  onUpdateComments,
   onSendClick,
   hasOrder,
   orderTotal,
 }: Props) {
   return (
     <Dialog open={!!dialogState} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-6xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-7xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{dialogState?.poRef} — Call-Off Order</DialogTitle>
           <DialogDescription>
@@ -43,7 +47,8 @@ export default function PODialog({
             </span>{" "}
             &lt;{dialogState?.supplierEmail}&gt;
             <br />
-            Enter quantity to order for each line, then send to supplier.
+            Enter quantity, expected delivery date and any comments for each line, then submit for approval.
+            The procurement department must approve before the supplier is notified.
           </DialogDescription>
         </DialogHeader>
 
@@ -59,6 +64,7 @@ export default function PODialog({
                   "QTY Remaining",
                   "Expected Delivery",
                   "Order QTY",
+                  "Comments",
                   "Line Total",
                 ].map((h) => (
                   <th
@@ -99,8 +105,15 @@ export default function PODialog({
                     <td className="border-r border-white/10 px-3 py-2 text-right text-slate-300">
                       {line.qtyRemaining}
                     </td>
-                    <td className="border-r border-white/10 px-3 py-2 text-right text-slate-300">
-                      {line.expectedDelivery}
+                    <td className="border-r border-white/10 px-3 py-2">
+                      <Input
+                        type="date"
+                        value={line.expectedDeliveryInput || ""}
+                        onChange={(e) =>
+                          onUpdateExpectedDelivery(line.callOffRef, e.target.value)
+                        }
+                        className="h-8 w-[140px] text-xs"
+                      />
                     </td>
                     <td className="border-r border-white/10 px-3 py-2">
                       <Input
@@ -109,7 +122,7 @@ export default function PODialog({
                         max={line.qtyRemaining}
                         value={line.orderQty === 0 ? "" : line.orderQty}
                         placeholder="0"
-                        className="h-8 w-24 text-center text-sm"
+                        className="h-8 w-20 text-center text-sm"
                         onChange={(e) => {
                           const v = parseInt(e.target.value, 10)
                           onUpdateOrderQty(
@@ -117,6 +130,17 @@ export default function PODialog({
                             isNaN(v) ? 0 : Math.min(v, line.qtyRemaining)
                           )
                         }}
+                      />
+                    </td>
+                    <td className="border-r border-white/10 px-3 py-2">
+                      <Input
+                        type="text"
+                        value={line.comments || ""}
+                        placeholder="Comment to supplier..."
+                        onChange={(e) =>
+                          onUpdateComments(line.callOffRef, e.target.value)
+                        }
+                        className="h-8 w-[180px] text-xs"
                       />
                     </td>
                     <td className="px-3 py-2 text-right font-medium text-slate-100">
@@ -129,7 +153,7 @@ export default function PODialog({
             <tfoot>
               <tr className="border-t border-white/20 bg-white/5">
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-3 py-2 text-right text-xs font-semibold tracking-wide text-slate-400 uppercase"
                 >
                   Order Total

@@ -6,6 +6,7 @@ import { AgGridProvider, AgGridReact } from "ag-grid-react"
 import { AllCommunityModule } from "ag-grid-community"
 import TableStat from "@/components/common/table-stat"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -246,6 +247,8 @@ export default function Page() {
           unitPriceNum: r.unitPriceNum,
           qtyRemaining: r.qtyRemaining,
           expectedDelivery: r.expectedDeliveryDate,
+          expectedDeliveryInput: "",
+          comments: "",
           orderQty: 0,
         })),
       })
@@ -261,6 +264,30 @@ export default function Page() {
           ...prev,
           lines: prev.lines.map((l) =>
             l.callOffRef === callOffRef ? { ...l, orderQty: qty } : l
+          ),
+        }
+        : null
+    )
+
+  const updateExpectedDelivery = (callOffRef: string, value: string) =>
+    setPoDialog((prev) =>
+      prev
+        ? {
+          ...prev,
+          lines: prev.lines.map((l) =>
+            l.callOffRef === callOffRef ? { ...l, expectedDeliveryInput: value } : l
+          ),
+        }
+        : null
+    )
+
+  const updateLineComments = (callOffRef: string, value: string) =>
+    setPoDialog((prev) =>
+      prev
+        ? {
+          ...prev,
+          lines: prev.lines.map((l) =>
+            l.callOffRef === callOffRef ? { ...l, comments: value } : l
           ),
         }
         : null
@@ -286,7 +313,8 @@ export default function Page() {
           await createCallOff(idStr, {
             qty: line.orderQty,
             price: line.orderQty * line.unitPriceNum,
-            expected_delivery_date: undefined, // could add UI field later
+            expected_delivery_date: line.expectedDeliveryInput || undefined,
+            comments: line.comments || undefined,
             call_off_ref: sharedRef
           })
         }
@@ -549,13 +577,6 @@ export default function Page() {
           p.data?._kind === "group" ? null : p.value,
       },
       {
-        headerName: "Exp. Delivery",
-        field: "expectedDeliveryDate",
-        minWidth: 130,
-        cellRenderer: (p: { data?: VirtualRow; value: string }) =>
-          p.data?._kind === "group" ? null : p.value,
-      },
-      {
         headerName: "Call-off By",
         field: "callOffBy",
         minWidth: 130,
@@ -614,29 +635,34 @@ export default function Page() {
           const isApprovingThis = loading && approveTargetId === row.latestCallOffId
 
           return (
-            <button
-              onClick={() => {
-                if (isProcurement && !approved && row.latestCallOffId && !isApprovingThis) {
-                  setApproveTargetId(row.latestCallOffId)
-                  setApproveConfirmOpen(true)
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={approved}
+                disabled={!isProcurement || approved || isApprovingThis}
+                title={
+                  approved
+                    ? "Call-off approved"
+                    : isProcurement
+                    ? "Approve call-off and notify supplier"
+                    : "Only procurement can approve call-offs"
                 }
-              }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-opacity",
-                approved
-                  ? "bg-emerald-500/20 text-emerald-300 pointer-events-none"
-                  : "bg-blue-600/80 text-blue-100 hover:bg-blue-600",
-                (!isProcurement || approved || isApprovingThis) && "cursor-default opacity-50 pointer-events-none"
-              )}
-            >
-              {isApprovingThis ? (
-                <><Loader2 className="size-3 animate-spin" /> Approving</>
-              ) : approved ? (
-                <><CheckCircle2 className="size-3" /> Approved</>
-              ) : (
-                <><CheckCircle2 className="size-3" /> Approve</>
-              )}
-            </button>
+                onCheckedChange={(next) => {
+                  if (next && isProcurement && !approved && row.latestCallOffId) {
+                    setApproveTargetId(row.latestCallOffId)
+                    setApproveConfirmOpen(true)
+                  }
+                }}
+              />
+              <span
+                className={
+                  approved
+                    ? "text-xs font-medium text-emerald-300"
+                    : "text-xs font-medium text-slate-300"
+                }
+              >
+                {isApprovingThis ? "Approving..." : approved ? "Approved" : "Pending"}
+              </span>
+            </div>
           )
         },
       },
@@ -753,6 +779,8 @@ export default function Page() {
         dialogState={poDialog}
         onOpenChange={(open) => !open && setPoDialog(null)}
         onUpdateOrderQty={updateOrderQty}
+        onUpdateExpectedDelivery={updateExpectedDelivery}
+        onUpdateComments={updateLineComments}
         onSendClick={() => setConfirmOpen(true)}
         hasOrder={hasOrder}
         orderTotal={orderTotal}

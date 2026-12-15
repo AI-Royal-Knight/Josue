@@ -4,6 +4,9 @@ export interface SupplierProfile {
   id: string
   company_name: string
   email: string
+  additional_emails?: string[]
+  sort_code?: string | null
+  account_number?: string | null
 }
 
 export interface CompanySupplier {
@@ -242,6 +245,25 @@ export async function supplierLogin(payload: { email: string; password: string }
  */
 export async function getSupplierCompanies(): Promise<SupplierCompanyRelationship[]> {
   return apiRequest<SupplierCompanyRelationship[]>("/supplier/companies/")
+}
+
+/**
+ * Supplier's own profile (primary + additional contact emails).
+ */
+export async function getSupplierProfile(): Promise<SupplierProfile> {
+  return apiRequest<SupplierProfile>("/supplier/profile/")
+}
+
+export async function updateSupplierProfile(payload: {
+  company_name?: string
+  additional_emails?: string[]
+  sort_code?: string
+  account_number?: string
+}): Promise<SupplierProfile> {
+  return apiRequest<SupplierProfile>("/supplier/profile/", {
+    method: "PATCH",
+    body: payload,
+  })
 }
 
 /**
