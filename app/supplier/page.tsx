@@ -628,19 +628,17 @@ export default function SupplierPortalPage() {
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs">
                 <span className="text-slate-400">Client:</span>
                 <span className="font-semibold text-white">{activeCompanyName}</span>
-                {activeCount > 1 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    asChild
-                    className="h-6 px-2 text-[11px] text-blue-400 hover:text-blue-300"
-                  >
-                    <Link href="/supplier/companies">
-                      <ArrowLeftRight className="mr-1 h-3 w-3" />
-                      Switch
-                    </Link>
-                  </Button>
-                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  className="h-6 px-2 text-[11px] text-blue-400 hover:text-blue-300"
+                >
+                  <Link href="/supplier/companies">
+                    {activeCount > 1 && <ArrowLeftRight className="mr-1 h-3 w-3" />}
+                    {activeCount > 1 ? "Switch" : "Manage"}
+                  </Link>
+                </Button>
               </div>
             )}
 
